@@ -9,11 +9,17 @@
  *                 "GRABBED", "RELEASED", or "ERROR <reason>"
  *
  * Behaviour:
- *   - Opens the device O_RDWR and issues EVIOCGRAB(1). While grabbed, the
+ *   - Opens the device O_RDONLY and issues EVIOCGRAB(1). While grabbed, the
  *     kernel delivers that device's events ONLY to this process, which
  *     reads and discards them. Physical touch therefore does nothing.
  *     Injected taps (InputManager / `input tap`) do NOT come from the
  *     physical device, so they keep working.
+ *   - v1.0.3: O_RDONLY is REQUIRED, not O_RDWR. The helper runs as shell
+ *     (uid 2000) via Shizuku; shell is in the input group so the node is
+ *     openable, but SELinux lets shell only READ input devices — an
+ *     O_RDWR open fails with EACCES ("Permission denied"), which is the
+ *     v1.0.2 on-phone failure. EVIOCGRAB works on a read-only fd
+ *     (evtest --grab also opens O_RDONLY).
  *   - Holds the grab for <seconds> (checked in 1-second steps on the
  *     monotonic clock), then EVIOCGRAB(0) and exits 0.
  *   - On SIGTERM / SIGINT it releases immediately and exits 0.
@@ -93,7 +99,7 @@ int main(int argc, char **argv) {
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
 
-    fd = open(dev, O_RDWR);
+    fd = open(dev, O_RDONLY);
     if (fd < 0) {
         fprintf(stderr, "open %s failed: %s\n", dev, strerror(errno));
         (void)snprintf(msg, sizeof(msg), "ERROR open failed: %s\n", strerror(errno));

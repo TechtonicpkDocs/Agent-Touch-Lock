@@ -17,7 +17,14 @@ import androidx.appcompat.app.AppCompatActivity
 import rikka.shizuku.Shizuku
 
 /**
- * Agent Touch Lock v1.0.1 — Urdu-first, big simple UI.
+ * Agent Touch Lock v1.0.3 — Urdu-first, big simple UI.
+ *
+ * v1.0.3 fix: helper opens the touchscreen node O_RDONLY, not O_RDWR.
+ * Shell (uid 2000, via Shizuku) may only READ input devices (SELinux),
+ * so the O_RDWR open failed with Permission denied on the phone in
+ * v1.0.2. EVIOCGRAB works on a read-only fd. The helper already runs
+ * via Shizuku (TouchLockController.lock -> ShizukuRunner.runShell) —
+ * it never ran as the app user; the open mode was the only defect.
  *
  * v1.0.1 fix: ShizukuProvider + API_V23 permission (pehle manifest mein
  * nahi thay, is liye binder kabhi nahi aata tha aur app "BAND hai"
