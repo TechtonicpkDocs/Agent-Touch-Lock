@@ -125,41 +125,61 @@ object TouchLockController {
      * Copy the native helper from the app assets into /data/local/tmp via
      * Shizuku (streams the bytes into `cat` stdin — no `unzip` needed on
      * the phone) and verify it runs. Returns (ok, message).
+     *
+     * v1.0.2: the helper asset is copied with `assets.open()` (InputStream)
+     * ONLY. `assets.openFd()` MUST NOT be used here: aapt stores the
+     * extension-less helper binary compressed (deflated) in the APK, and
+     * openFd() throws FileNotFoundException on compressed assets
+     * ("This file can not be opened as a file descriptor; it is probably
+     * compressed") — that is exactly the v1.0.1 on-phone failure. The
+     * expected size is counted from the stream itself, and build.gradle
+     * additionally sets aapt noCompress for the helper as defence in depth.
      */
     fun ensureHelper(context: Context): SimpleOutcome {
         val abi = pickAbi() ?: return SimpleOutcome(false, "Is phone ka ABI (CPU) support nahi hai: " + Build.SUPPORTED_ABIS.joinToString(","))
         val assetPath = "touchlock-grab/" + abi + "/touchlock-grab"
-        val expectedSize: Long = try {
-            val fd = context.assets.openFd(assetPath)
-            val size = fd.length
-            fd.close()
-            size
-        } catch (e: Exception) {
-            return SimpleOutcome(false, "Helper asset nahi mila (" + assetPath + "): " + (e.message ?: ""))
-        }
         val assetStream = try {
             context.assets.open(assetPath)
         } catch (e: Exception) {
             return SimpleOutcome(false, "Helper asset nahi khul saka (" + assetPath + "): " + (e.message ?: ""))
         }
+        // Count the bytes as they stream through, so the size check below
+        // compares against the real asset size without needing openFd().
+        var streamedBytes = 0L
+        val counting = object : java.io.FilterInputStream(assetStream) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = super.read(b, off, len)
+                if (n > 0) streamedBytes += n
+                return n
+            }
+
+            override fun read(): Int {
+                val n = super.read()
+                if (n >= 0) streamedBytes += 1
+                return n
+            }
+        }
         val copy = ShizukuRunner.runShellWithStdin(
             "cat > " + HELPER_PATH + " && chmod 700 " + HELPER_PATH,
-            assetStream
+            counting
         )
-        try { assetStream.close() } catch (e: Exception) { /* ignore */ }
+        try { counting.close() } catch (e: Exception) { /* ignore */ }
         if (copy.code != 0) {
             return SimpleOutcome(false, "Helper copy nahi hua (code " + copy.code + "): " + copy.stderr.trim())
         }
+        if (streamedBytes <= 0) {
+            return SimpleOutcome(false, "Helper asset khali hai (" + assetPath + ")")
+        }
         val sizeCheck = ShizukuRunner.runShell("stat -c %s " + HELPER_PATH + " 2>/dev/null || ls -l " + HELPER_PATH)
         val sizeText = sizeCheck.stdout.trim()
-        if (!sizeText.contains(expectedSize.toString())) {
-            return SimpleOutcome(false, "Helper size ghalat hai (expected " + expectedSize + ", mila: " + sizeText + ")")
+        if (!sizeText.contains(streamedBytes.toString())) {
+            return SimpleOutcome(false, "Helper size ghalat hai (expected " + streamedBytes + ", mila: " + sizeText + ")")
         }
         val runCheck = ShizukuRunner.runShell(HELPER_PATH)
         if (runCheck.code != 1 || !runCheck.stderr.contains("usage:")) {
             return SimpleOutcome(false, "Helper chalta nahi hai (code " + runCheck.code + "): " + runCheck.stderr.trim())
         }
-        return SimpleOutcome(true, "Helper tayyar hai (" + abi + ", " + expectedSize + " bytes)")
+        return SimpleOutcome(true, "Helper tayyar hai (" + abi + ", " + streamedBytes + " bytes)")
     }
 
     /** Engage the lock for [seconds] (0 = hold until released). */

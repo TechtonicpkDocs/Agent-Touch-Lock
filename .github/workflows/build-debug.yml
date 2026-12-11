@@ -91,17 +91,31 @@ jobs:
             exit 1
           fi
           echo "APK verified: helper binaries present for both ABIs."
+          # v1.0.2: helper assets MUST be Stored (uncompressed) in the APK.
+          # aapt deflates the extension-less helper by default, and then
+          # AssetManager.openFd() fails on it ("probably compressed") —
+          # that was the v1.0.1 on-phone failure. Fail the build if either
+          # helper is Deflated.
+          for abi in arm64-v8a armeabi-v7a; do
+            method=$(unzip -v "$APK" | grep "assets/touchlock-grab/$abi/touchlock-grab" | awk '{print $2}')
+            echo "helper $abi method: $method"
+            if [ "$method" != "Stored" ]; then
+              echo "ERROR: helper $abi is $method, not Stored — noCompress missing?"
+              exit 1
+            fi
+          done
+          echo "APK verified: helper assets are Stored (uncompressed)."
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: agent-touch-lock-v1.0.1-debug
+          name: agent-touch-lock-v1.0.2-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
       - name: Upload build info
         uses: actions/upload-artifact@v4
         with:
-          name: agent-touch-lock-v1.0.1-build-info
+          name: agent-touch-lock-v1.0.2-build-info
           path: build-info.txt
           if-no-files-found: error

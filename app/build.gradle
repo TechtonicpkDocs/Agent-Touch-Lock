@@ -11,8 +11,16 @@ android {
         applicationId "pk.techtonic.touchlock"
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName "1.0.1"
+        versionCode 3
+        versionName "1.0.2"
+    }
+
+    // v1.0.2: helper binary ko APK mein compress nahi karna — aapt bina
+    // extension wali file ko deflate kar deta hai, aur phir openFd() us par
+    // fail karta hai. Asal copy waise bhi assets.open() stream se hoti hai
+    // (compressed par bhi chalti hai); yeh defence in depth hai.
+    aaptOptions {
+        noCompress "touchlock-grab"
     }
 
     buildTypes {
