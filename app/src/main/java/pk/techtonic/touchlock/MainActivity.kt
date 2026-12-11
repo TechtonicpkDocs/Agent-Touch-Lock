@@ -17,7 +17,12 @@ import androidx.appcompat.app.AppCompatActivity
 import rikka.shizuku.Shizuku
 
 /**
- * Agent Touch Lock v1.0 — Urdu-first, big simple UI.
+ * Agent Touch Lock v1.0.1 — Urdu-first, big simple UI.
+ *
+ * v1.0.1 fix: ShizukuProvider + API_V23 permission (pehle manifest mein
+ * nahi thay, is liye binder kabhi nahi aata tha aur app "BAND hai"
+ * dikhati thi). Ab app sirf Shizuku ko dekhti hai — server aur ijazat
+ * hi kaafi hain.
  *
  * Test Grab 60s: locks the touch for 60 seconds and auto-fires an injected
  * tap at the counter every 10 seconds. While locked, a physical tap must do
@@ -44,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private var testHits = 0
     private var testTapRunnable: Runnable? = null
     private var refreshRunnable: Runnable? = null
+    private var nodeDetectRunning = false
 
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -51,10 +57,25 @@ class MainActivity : AppCompatActivity() {
                 refreshStatus()
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
                     Toast.makeText(this, "Shizuku ki ijazat mil gayi", Toast.LENGTH_SHORT).show()
+                    detectNodeInBackground()
                 } else {
                     Toast.makeText(this, "Shizuku ki ijazat nahi mili", Toast.LENGTH_LONG).show()
                 }
             }
+        }
+
+    /** Binder milte hi status refresh + node detect (sticky: pehle se mila hua binder bhi foran fire karta hai). */
+    private val shizukuBinderListener =
+        Shizuku.OnBinderReceivedListener {
+            runOnUiThread {
+                refreshStatus()
+                if (ShizukuRunner.hasPermission()) detectNodeInBackground()
+            }
+        }
+
+    private val shizukuBinderDeadListener =
+        Shizuku.OnBinderDeadListener {
+            runOnUiThread { refreshStatus() }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,17 +136,22 @@ class MainActivity : AppCompatActivity() {
         testButton.setOnClickListener { doTest60() }
 
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
         askNotificationPermission()
         checkCameraGesture()
         nodeText.text = "Touchscreen node: " + (prefs.touchNode ?: "abhi detect nahi hua")
         statusText.text = prefs.lastStatusText
         refreshStatus()
+        if (ShizukuRunner.isReady()) detectNodeInBackground()
         recoverLockState()
         startPeriodicRefresh()
     }
 
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderReceivedListener(shizukuBinderListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
         stopTestLoop()
         refreshRunnable?.let { uiHandler.removeCallbacks(it) }
         super.onDestroy()
@@ -181,7 +207,7 @@ class MainActivity : AppCompatActivity() {
         if (!ShizukuRunner.isBinderAlive()) {
             AlertDialog.Builder(this)
                 .setTitle("Shizuku nahi chal raha")
-                .setMessage("Pehle Shizuku/kirizuku app khol kar Start karein (Wireless debugging ON hona chahiye), phir dobara koshish karein.")
+                .setMessage("Pehle kirizuku app khol kar Start karein, phir dobara koshish karein.")
                 .setPositiveButton("Theek hai", null)
                 .show()
             return
@@ -190,7 +216,31 @@ class MainActivity : AppCompatActivity() {
             ShizukuRunner.requestPermission(REQ_SHIZUKU)
         } else {
             Toast.makeText(this, "Shizuku tayyar hai", Toast.LENGTH_SHORT).show()
+            detectNodeInBackground()
         }
+    }
+
+    /** Touchscreen node dikhayein — Shizuku tayyar hote hi (background thread; UI thread par shell nahi chalta). */
+    private fun detectNodeInBackground() {
+        if (nodeDetectRunning) return
+        if (!prefs.touchNode.isNullOrBlank()) {
+            nodeText.text = "Touchscreen node: " + prefs.touchNode
+            return
+        }
+        nodeDetectRunning = true
+        nodeText.text = "Touchscreen node: detect ho raha hai..."
+        Thread {
+            val (detected, _) = TouchLockController.detectTouchNode()
+            runOnUiThread {
+                nodeDetectRunning = false
+                if (detected != null) {
+                    prefs.touchNode = detected
+                    nodeText.text = "Touchscreen node: " + detected
+                } else {
+                    nodeText.text = "Touchscreen node: abhi detect nahi hua"
+                }
+            }
+        }.start()
     }
 
     private fun refreshStatus() {
