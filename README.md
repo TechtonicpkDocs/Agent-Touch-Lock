@@ -71,3 +71,10 @@ aur artifact upload karta hai: `agent-touch-lock-v1.0.0-debug`.
 - minSdk 24, targetSdk 34, versionCode 1, versionName 1.0.0
 - Debug key CI ka ephemeral hai — upgrade se pehle purani debug app
   uninstall karein.
+- NDK note: NDK 30 `.note.android.ident` mein API 37 likhta hai chahe
+  target android24 ho. Android ka linker note API device se nayi ho to
+  binary chalane se inkar kar deta hai, is liye CI helper se yeh note
+  `llvm-objcopy --remove-section=.note.android.ident` se hata deta hai
+  (helper sirf basic libc calls istemal karta hai, API 21 se mojood hain).
+  CI readelf se verify karta hai ke note gaya — agar note bach jaye to
+  build fail ho jata hai.
