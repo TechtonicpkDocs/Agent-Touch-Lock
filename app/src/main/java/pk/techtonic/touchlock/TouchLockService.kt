@@ -62,7 +62,7 @@ class TouchLockService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             val prefs = Prefs(context)
             if (!prefs.lockActive || !prefs.volumeUnlock) return
-            if (AudioManager.ACTION_VOLUME_CHANGED == intent.action) {
+            if (VOLUME_CHANGED_ACTION == intent.action) {
                 val prev = intent.getIntExtra(AudioManager.EXTRA_PREV_VOLUME_STREAM_VALUE, -1)
                 val cur = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_VALUE, -1)
                 if (prev != -1 && cur != -1 && prev != cur) {
@@ -81,7 +81,7 @@ class TouchLockService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
         }
         registerReceiver(screenReceiver, screenFilter)
-        val volFilter = IntentFilter(AudioManager.ACTION_VOLUME_CHANGED)
+        val volFilter = IntentFilter(VOLUME_CHANGED_ACTION)
         registerReceiver(volumeReceiver, volFilter)
         scheduleAutoRelease()
     }
@@ -167,13 +167,24 @@ class TouchLockService : Service() {
         const val CHANNEL_ID = "touchlock_guard"
         const val NOTIF_ID = 2001
         const val DOUBLE_PRESS_WINDOW_MS = 1500L
+        /** "android.media.VOLUME_CHANGED_ACTION" (literal — the AudioManager
+         *  constant is VOLUME_CHANGED_ACTION, not ACTION_VOLUME_CHANGED). */
+        const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
 
         fun start(context: Context) {
             val intent = Intent(context, TouchLockService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                // Background start of a foreground service can be refused on
+                // API 31+ (e.g. from the LOCK broadcast). The lock itself
+                // still works — the helper enforces its own timeout. The
+                // power/volume unlock triggers simply stay off until the
+                // app is opened again.
             }
         }
     }
