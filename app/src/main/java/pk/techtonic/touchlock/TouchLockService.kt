@@ -63,8 +63,11 @@ class TouchLockService : Service() {
             val prefs = Prefs(context)
             if (!prefs.lockActive || !prefs.volumeUnlock) return
             if (VOLUME_CHANGED_ACTION == intent.action) {
-                val prev = intent.getIntExtra(AudioManager.EXTRA_PREV_VOLUME_STREAM_VALUE, -1)
-                val cur = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_VALUE, -1)
+                // NOTE: the "android.media.EXTRA_*" value keys are literals —
+                // AudioManager has no public EXTRA_VOLUME_STREAM_VALUE /
+                // EXTRA_PREV_VOLUME_STREAM_VALUE constants in the SDK stub.
+                val prev = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+                val cur = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
                 if (prev != -1 && cur != -1 && prev != cur) {
                     unlockInBackground("volume key")
                 }
@@ -111,8 +114,11 @@ class TouchLockService : Service() {
             unlockInBackground("timer")
             return
         }
-        timerRunnable = Runnable { unlockInBackground("timer (auto-release)") }
-        handler.postDelayed(timerRunnable, delay)
+        // Capture in a local val: a mutable property cannot be smart-cast
+        // to non-null for postDelayed (Kotlin: "Smart cast impossible").
+        val runnable = Runnable { unlockInBackground("timer (auto-release)") }
+        timerRunnable = runnable
+        handler.postDelayed(runnable, delay)
     }
 
     private fun cancelAutoRelease() {

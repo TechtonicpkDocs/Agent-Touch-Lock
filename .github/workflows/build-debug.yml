@@ -34,17 +34,32 @@ jobs:
           fi
           echo "NDK: $NDK_DIR"
           CC="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          READELF="$CC/llvm-readelf"
           mkdir -p app/src/main/assets/touchlock-grab/arm64-v8a app/src/main/assets/touchlock-grab/armeabi-v7a
-          for spec in "aarch64-linux-android24-clang arm64-v8a" "armv7a-linux-androideabi24-clang armeabi-v7a"; do
+          for spec in "aarch64-linux-android24-clang arm64-v8a aarch64-linux-android24" "armv7a-linux-androideabi24-clang armeabi-v7a armv7a-linux-androideabi24"; do
             set -- $spec
-            echo "Compiling $2 with $1 ..."
-            if ! "$CC/$1" -static -O2 -o "app/src/main/assets/touchlock-grab/$2/touchlock-grab" app/src/main/cpp/touchlock-grab.c; then
+            echo "Compiling $2 with $1 (target $3) ..."
+            if ! "$CC/$1" --target="$3" -static -O2 -o "app/src/main/assets/touchlock-grab/$2/touchlock-grab" app/src/main/cpp/touchlock-grab.c; then
               echo "static build failed for $2, retrying dynamic"
-              "$CC/$1" -O2 -o "app/src/main/assets/touchlock-grab/$2/touchlock-grab" app/src/main/cpp/touchlock-grab.c
+              "$CC/$1" --target="$3" -O2 -o "app/src/main/assets/touchlock-grab/$2/touchlock-grab" app/src/main/cpp/touchlock-grab.c
             fi
           done
           file app/src/main/assets/touchlock-grab/*/touchlock-grab
           ls -l app/src/main/assets/touchlock-grab/*/touchlock-grab
+          # The helper must run on Android 7 (API 24) and up. The ELF
+          # .note.android.ident records the API the binary was built for;
+          # Android's linker refuses a binary whose note API is newer than
+          # the device. Fail loudly if the note says newer than 24.
+          for f in app/src/main/assets/touchlock-grab/*/touchlock-grab; do
+            echo "== $f =="
+            "$READELF" -n "$f" | grep -i -A1 "Android" || true
+            NOTE_API=$("$READELF" -n "$f" | grep -i "Android API" | grep -oE "[0-9]+" | head -n 1)
+            echo "note Android API: ${NOTE_API:-unknown}"
+            if [ -n "$NOTE_API" ] && [ "$NOTE_API" -gt 24 ]; then
+              echo "ERROR: helper $f built for Android API $NOTE_API (> 24) — it would refuse to run on older phones"
+              exit 1
+            fi
+          done
 
       - name: Make gradlew executable
         run: chmod +x gradlew
