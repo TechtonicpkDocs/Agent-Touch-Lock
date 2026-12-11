@@ -1,0 +1,180 @@
+package pk.techtonic.touchlock
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+
+/**
+ * Foreground service that watches the unlock triggers while a lock is
+ * engaged and enforces the auto-release timer.
+ *
+ * Unlock triggers:
+ *  (a) double-press power: SCREEN_OFF followed by SCREEN_ON within 1.5s
+ *      (only while locked — a single press or a slow re-wake does nothing);
+ *  (b) volume key press (backup): VOLUME_CHANGED_ACTION while locked;
+ *  (c) broadcast pk.techtonic.touchlock.UNLOCK (agent / shell);
+ *  (d) timer: the helper itself releases at the timeout; this service
+ *      also unlocks at the same deadline as a second safety net.
+ *
+ * Known conflict: if the phone's "quickly open camera" gesture is ON,
+ * a double-press of power ALSO opens the camera. The lock still releases
+ * (that is the point), the camera simply opens on top. MainActivity shows
+ * the gesture state so the user can switch the primary unlock to volume.
+ */
+class TouchLockService : Service() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastScreenOffAt: Long = 0L
+    private var timerRunnable: Runnable? = null
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val prefs = Prefs(context)
+            if (!prefs.lockActive) return
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    lastScreenOffAt = System.currentTimeMillis()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    val offAt = lastScreenOffAt
+                    lastScreenOffAt = 0L
+                    if (offAt > 0 && System.currentTimeMillis() - offAt <= DOUBLE_PRESS_WINDOW_MS) {
+                        unlockInBackground("power double-press")
+                    }
+                }
+            }
+        }
+    }
+
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val prefs = Prefs(context)
+            if (!prefs.lockActive || !prefs.volumeUnlock) return
+            if (AudioManager.ACTION_VOLUME_CHANGED == intent.action) {
+                val prev = intent.getIntExtra(AudioManager.EXTRA_PREV_VOLUME_STREAM_VALUE, -1)
+                val cur = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_VALUE, -1)
+                if (prev != -1 && cur != -1 && prev != cur) {
+                    unlockInBackground("volume key")
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        startForeground(NOTIF_ID, buildNotification("Touch Lock — dekh raha hai"))
+        val screenFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        registerReceiver(screenReceiver, screenFilter)
+        val volFilter = IntentFilter(AudioManager.ACTION_VOLUME_CHANGED)
+        registerReceiver(volumeReceiver, volFilter)
+        scheduleAutoRelease()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(NOTIF_ID, buildNotification("Touch Lock — dekh raha hai"))
+        scheduleAutoRelease()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        cancelAutoRelease()
+        try { unregisterReceiver(screenReceiver) } catch (e: IllegalArgumentException) { /* ignore */ }
+        try { unregisterReceiver(volumeReceiver) } catch (e: IllegalArgumentException) { /* ignore */ }
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun scheduleAutoRelease() {
+        cancelAutoRelease()
+        val prefs = Prefs(this)
+        val releaseAt = prefs.lockReleaseAt
+        if (!prefs.lockActive || releaseAt <= 0L) return
+        val delay = releaseAt - System.currentTimeMillis()
+        if (delay <= 0L) {
+            unlockInBackground("timer")
+            return
+        }
+        timerRunnable = Runnable { unlockInBackground("timer (auto-release)") }
+        handler.postDelayed(timerRunnable, delay)
+    }
+
+    private fun cancelAutoRelease() {
+        timerRunnable?.let { handler.removeCallbacks(it) }
+        timerRunnable = null
+    }
+
+    private fun unlockInBackground(reason: String) {
+        Thread {
+            val result = TouchLockController.unlock(this, reason)
+            val prefs = Prefs(this)
+            prefs.lastStatusText = result.message
+            // Refresh the notification one last time, then stop.
+            try {
+                val nm = getSystemService(NotificationManager::class.java)
+                nm.notify(NOTIF_ID, buildNotification(result.message))
+            } catch (e: Exception) {
+                // ignore
+            }
+            stopSelf()
+        }.start()
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Touch Lock",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pending = PendingIntent.getActivity(
+            this, 0, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setContentTitle("Agent Touch Lock")
+            .setContentText(text)
+            .setContentIntent(pending)
+            .setOngoing(true)
+            .build()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "touchlock_guard"
+        const val NOTIF_ID = 2001
+        const val DOUBLE_PRESS_WINDOW_MS = 1500L
+
+        fun start(context: Context) {
+            val intent = Intent(context, TouchLockService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+    }
+}

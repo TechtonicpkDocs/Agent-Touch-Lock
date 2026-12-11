@@ -1,0 +1,357 @@
+package pk.techtonic.touchlock
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.Button
+import android.widget.RadioGroup
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import rikka.shizuku.Shizuku
+
+/**
+ * Agent Touch Lock v1.0 — Urdu-first, big simple UI.
+ *
+ * Test Grab 60s: locks the touch for 60 seconds and auto-fires an injected
+ * tap at the counter every 10 seconds. While locked, a physical tap must do
+ * nothing (the counter must not move from a hand tap); the counter moves
+ * only from the agent's injected taps. After 60 seconds the lock releases
+ * itself and the summary tells whether the mechanism works.
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var statusText: TextView
+    private lateinit var shizukuText: TextView
+    private lateinit var nodeText: TextView
+    private lateinit var cameraText: TextView
+    private lateinit var testCounterText: TextView
+    private lateinit var testStatusText: TextView
+    private lateinit var logText: TextView
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val logLines = ArrayDeque<String>()
+
+    private var testRunning = false
+    private var testAttempts = 0
+    private var testHits = 0
+    private var testTapRunnable: Runnable? = null
+    private var refreshRunnable: Runnable? = null
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == REQ_SHIZUKU) {
+                refreshStatus()
+                if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    Toast.makeText(this, "Shizuku ki ijazat mil gayi", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Shizuku ki ijazat nahi mili", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        prefs = Prefs(this)
+
+        statusText = findViewById(R.id.status_text)
+        shizukuText = findViewById(R.id.shizuku_text)
+        nodeText = findViewById(R.id.node_text)
+        cameraText = findViewById(R.id.camera_text)
+        testCounterText = findViewById(R.id.test_counter_text)
+        testStatusText = findViewById(R.id.test_status_text)
+        logText = findViewById(R.id.log_text)
+
+        testCounterText.setOnClickListener {
+            if (testRunning) {
+                testHits++
+                testCounterText.text = "Test taps: " + testHits
+            }
+        }
+
+        val shizukuButton: Button = findViewById(R.id.shizuku_button)
+        shizukuButton.setOnClickListener { ensureShizuku() }
+
+        val timerGroup: RadioGroup = findViewById(R.id.timer_group)
+        when (prefs.timerMinutes) {
+            1 -> timerGroup.check(R.id.timer_1)
+            2 -> timerGroup.check(R.id.timer_2)
+            5 -> timerGroup.check(R.id.timer_5)
+            10 -> timerGroup.check(R.id.timer_10)
+            30 -> timerGroup.check(R.id.timer_30)
+            else -> timerGroup.check(R.id.timer_5)
+        }
+        timerGroup.setOnCheckedChangeListener { _, checkedId ->
+            prefs.timerMinutes = when (checkedId) {
+                R.id.timer_1 -> 1
+                R.id.timer_2 -> 2
+                R.id.timer_10 -> 10
+                R.id.timer_30 -> 30
+                else -> 5
+            }
+        }
+
+        val volumeSwitch: Switch = findViewById(R.id.volume_switch)
+        volumeSwitch.isChecked = prefs.volumeUnlock
+        volumeSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.volumeUnlock = checked
+        }
+
+        val lockButton: Button = findViewById(R.id.lock_button)
+        lockButton.setOnClickListener { doLock() }
+
+        val unlockButton: Button = findViewById(R.id.unlock_button)
+        unlockButton.setOnClickListener { doUnlock("button") }
+
+        val testButton: Button = findViewById(R.id.test_button)
+        testButton.setOnClickListener { doTest60() }
+
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        askNotificationPermission()
+        checkCameraGesture()
+        nodeText.text = "Touchscreen node: " + (prefs.touchNode ?: "abhi detect nahi hua")
+        statusText.text = prefs.lastStatusText
+        refreshStatus()
+        recoverLockState()
+        startPeriodicRefresh()
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        stopTestLoop()
+        refreshRunnable?.let { uiHandler.removeCallbacks(it) }
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+        statusText.text = prefs.lastStatusText
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+            }
+        }
+    }
+
+    /** If the app was killed while locked, check whether the grab is still alive. */
+    private fun recoverLockState() {
+        if (!prefs.lockActive) return
+        Thread {
+            val status = TouchLockController.readStatusFile()
+            val alive = prefs.lockPid > 0 && TouchLockController.isProcessAlive(prefs.lockPid)
+            runOnUiThread {
+                if (status != null && status.startsWith("GRABBED") && alive) {
+                    log("Lock abhi bhi engaged hai (PID " + prefs.lockPid + "). Unlock dabayein ya timer ka intezar karein.")
+                    TouchLockService.start(this)
+                } else {
+                    prefs.lockActive = false
+                    prefs.lockPid = 0L
+                    prefs.lastStatusText = "Pehla lock khatam ho chuka tha (app band ho gayi thi). Ab unlocked hai."
+                    statusText.text = prefs.lastStatusText
+                    log("Purana lock ab nahi hai — state saaf kar di.")
+                }
+            }
+        }.start()
+    }
+
+    private fun startPeriodicRefresh() {
+        refreshRunnable = object : Runnable {
+            override fun run() {
+                refreshStatus()
+                statusText.text = prefs.lastStatusText
+                uiHandler.postDelayed(this, 2000L)
+            }
+        }
+        uiHandler.postDelayed(refreshRunnable as Runnable, 2000L)
+    }
+
+    private fun ensureShizuku() {
+        if (!ShizukuRunner.isBinderAlive()) {
+            AlertDialog.Builder(this)
+                .setTitle("Shizuku nahi chal raha")
+                .setMessage("Pehle Shizuku/kirizuku app khol kar Start karein (Wireless debugging ON hona chahiye), phir dobara koshish karein.")
+                .setPositiveButton("Theek hai", null)
+                .show()
+            return
+        }
+        if (!ShizukuRunner.hasPermission()) {
+            ShizukuRunner.requestPermission(REQ_SHIZUKU)
+        } else {
+            Toast.makeText(this, "Shizuku tayyar hai", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun refreshStatus() {
+        val alive = ShizukuRunner.isBinderAlive()
+        val granted = ShizukuRunner.hasPermission()
+        shizukuText.text = when {
+            !alive -> "Shizuku: BAND hai — pehle Shizuku Start karein"
+            !granted -> "Shizuku: chal raha hai — ijazat dein"
+            else -> "Shizuku: TAYYAR hai"
+        }
+    }
+
+    private fun checkCameraGesture() {
+        val value = try {
+            Settings.Secure.getString(contentResolver, "camera_gesture_disabled")
+        } catch (e: Exception) {
+            null
+        }
+        cameraText.text = when (value) {
+            "1" -> "Camera shortcut: OFF hai — double-press power safe hai (camera nahi khulay ga)."
+            "0" -> "Camera shortcut: ON hai — double-press power se camera bhi khul sakta hai. Unlock ke liye volume key istemal karein."
+            else -> "Camera shortcut: pata nahi chal saka — double-press power se camera khul sakta hai."
+        }
+    }
+
+    private fun doLock() {
+        if (testRunning) {
+            Toast.makeText(this, "Test chal raha hai — pehle usay khatam honay dein", Toast.LENGTH_LONG).show()
+            return
+        }
+        val secs = prefs.timerMinutes * 60
+        log("Lock kar raha hoon (" + prefs.timerMinutes + " min timer)...")
+        Thread {
+            val result = TouchLockController.lock(this, secs)
+            runOnUiThread {
+                log(result.message)
+                statusText.text = prefs.lastStatusText
+                nodeText.text = "Touchscreen node: " + (prefs.touchNode ?: "—")
+                if (!result.ok) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Lock nahi hua")
+                        .setMessage(result.message)
+                        .setPositiveButton("Theek hai", null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun doUnlock(reason: String) {
+        Thread {
+            val result = TouchLockController.unlock(this, reason)
+            runOnUiThread {
+                log(result.message)
+                statusText.text = prefs.lastStatusText
+                if (!result.ok) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Unlock nahi hua")
+                        .setMessage(result.message)
+                        .setPositiveButton("Theek hai", null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun doTest60() {
+        if (testRunning) {
+            Toast.makeText(this, "Test pehle se chal raha hai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!ShizukuRunner.isReady()) {
+            ensureShizuku()
+            return
+        }
+        testHits = 0
+        testAttempts = 0
+        testCounterText.text = "Test taps: 0"
+        testStatusText.text = "Test shuru ho raha hai (60 sec)..."
+        log("Test Grab 60s shuru...")
+        Thread {
+            val result = TouchLockController.lock(this, 60)
+            runOnUiThread {
+                if (!result.ok) {
+                    log("Test lock nahi hua: " + result.message)
+                    testStatusText.text = "Test nahi chala: " + result.message
+                    AlertDialog.Builder(this)
+                        .setTitle("Test lock nahi hua")
+                        .setMessage(result.message)
+                        .setPositiveButton("Theek hai", null)
+                        .show()
+                    return@runOnUiThread
+                }
+                testRunning = true
+                testStatusText.text = "TEST CHAL RAHA HAI — screen ko haath se chhoo kar dekhein, kuch nahi hona chahiye. Counter khud barhega (agent ke tap se)."
+                log("Test lock ho gaya (" + result.node + "). Ab har 10 sec mein agent ka tap aaye ga.")
+                startTestLoop()
+            }
+        }.start()
+    }
+
+    private fun startTestLoop() {
+        stopTestLoop()
+        testTapRunnable = object : Runnable {
+            var count = 0
+            override fun run() {
+                if (!testRunning) return
+                if (count >= 6) {
+                    finishTest("60 sec pooray ho gaye")
+                    return
+                }
+                count++
+                val loc = IntArray(2)
+                testCounterText.getLocationOnScreen(loc)
+                val x = loc[0] + testCounterText.width / 2
+                val y = loc[1] + testCounterText.height / 2
+                testAttempts++
+                Thread {
+                    TouchLockController.injectedTap(x, y)
+                }.start()
+                uiHandler.postDelayed(this, 10_000L)
+            }
+        }
+        // First injected tap after 5 seconds, then every 10 seconds.
+        uiHandler.postDelayed(testTapRunnable as Runnable, 5_000L)
+    }
+
+    private fun stopTestLoop() {
+        testTapRunnable?.let { uiHandler.removeCallbacks(it) }
+        testTapRunnable = null
+    }
+
+    private fun finishTest(how: String) {
+        if (!testRunning) return
+        testRunning = false
+        stopTestLoop()
+        Thread {
+            val unlock = TouchLockController.unlock(this, "test khatam (" + how + ")")
+            runOnUiThread {
+                val summary = "TEST KHATAM (" + how + ").\n" +
+                    "Agent ke taps: " + testAttempts + ", counter: " + testHits + ".\n" +
+                    "Agar counter barha to agent ka tap kaam karta hai (grab sirf bahar ka touch rokta hai).\n" +
+                    "Agar aap ne haath se chhooa aur counter nahi barha to grab kaam karta hai.\n" +
+                    "Agar counter nahi barha to injected tap bhi ruk gaya — mechanism is phone par kaam nahi karta.\n" +
+                    unlock.message
+                prefs.lastTestText = summary
+                testStatusText.text = summary
+                log(summary)
+                statusText.text = prefs.lastStatusText
+            }
+        }.start()
+    }
+
+    private fun log(line: String) {
+        logLines.addLast(line)
+        while (logLines.size > 30) logLines.removeFirst()
+        logText.text = logLines.joinToString("\n")
+    }
+
+    companion object {
+        const val REQ_SHIZUKU = 100
+        const val REQ_NOTIF = 101
+    }
+}

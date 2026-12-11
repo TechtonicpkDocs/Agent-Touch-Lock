@@ -1,0 +1,88 @@
+name: Build Debug APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Compile touchlock-grab helper (NDK)
+        run: |
+          set -e
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_DIR" ]; then
+            NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n 1)
+          fi
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            echo "ERROR: Android NDK not found under $ANDROID_HOME/ndk"
+            ls "$ANDROID_HOME" || true
+            exit 1
+          fi
+          echo "NDK: $NDK_DIR"
+          CC="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p app/src/main/assets/touchlock-grab/arm64-v8a app/src/main/assets/touchlock-grab/armeabi-v7a
+          for spec in "aarch64-linux-android24-clang arm64-v8a" "armv7a-linux-androideabi24-clang armeabi-v7a"; do
+            set -- $spec
+            echo "Compiling $2 with $1 ..."
+            if ! "$CC/$1" -static -O2 -o "app/src/main/assets/touchlock-grab/$2/touchlock-grab" app/src/main/cpp/touchlock-grab.c; then
+              echo "static build failed for $2, retrying dynamic"
+              "$CC/$1" -O2 -o "app/src/main/assets/touchlock-grab/$2/touchlock-grab" app/src/main/cpp/touchlock-grab.c
+            fi
+          done
+          file app/src/main/assets/touchlock-grab/*/touchlock-grab
+          ls -l app/src/main/assets/touchlock-grab/*/touchlock-grab
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Verify APK (badging + contents + helper present)
+        run: |
+          set -e
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f 2>/dev/null | head -n 1)
+          {
+            echo "=== aapt dump badging ==="
+            "$AAPT" dump badging "$APK"
+            echo "=== apk contents ==="
+            unzip -l "$APK"
+          } | tee build-info.txt
+          if ! unzip -l "$APK" | grep -q "assets/touchlock-grab/arm64-v8a/touchlock-grab"; then
+            echo "ERROR: arm64 helper missing from APK"
+            exit 1
+          fi
+          if ! unzip -l "$APK" | grep -q "assets/touchlock-grab/armeabi-v7a/touchlock-grab"; then
+            echo "ERROR: armv7a helper missing from APK"
+            exit 1
+          fi
+          echo "APK verified: helper binaries present for both ABIs."
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-touch-lock-v1.0.0-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload build info
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-touch-lock-v1.0.0-build-info
+          path: build-info.txt
+          if-no-files-found: error
