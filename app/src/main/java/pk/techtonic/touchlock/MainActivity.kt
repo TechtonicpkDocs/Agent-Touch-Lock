@@ -117,17 +117,21 @@ class MainActivity : AppCompatActivity() {
 
         val timerGroup: RadioGroup = findViewById(R.id.timer_group)
         val timerGroup2: RadioGroup = findViewById(R.id.timer_group2)
+        val timerGroup3: RadioGroup = findViewById(R.id.timer_group3)
         var syncingTimer = false
         fun showTimer(secs: Int) {
             syncingTimer = true
-            timerGroup.clearCheck(); timerGroup2.clearCheck()
+            timerGroup.clearCheck(); timerGroup2.clearCheck(); timerGroup3.clearCheck()
             when (secs) {
                 15 -> timerGroup.check(R.id.timer_15)
                 30 -> timerGroup.check(R.id.timer_30)
                 120 -> timerGroup2.check(R.id.timer_120)
                 300 -> timerGroup2.check(R.id.timer_300)
                 600 -> timerGroup2.check(R.id.timer_600)
-                else -> timerGroup.check(R.id.timer_60)
+                900 -> timerGroup3.check(R.id.timer_900)
+                1800 -> timerGroup3.check(R.id.timer_1800)
+                60 -> timerGroup.check(R.id.timer_60)
+                else -> { /* manual value: no preset selected */ }
             }
             syncingTimer = false
         }
@@ -140,6 +144,8 @@ class MainActivity : AppCompatActivity() {
                 R.id.timer_120 -> 120
                 R.id.timer_300 -> 300
                 R.id.timer_600 -> 600
+                R.id.timer_900 -> 900
+                R.id.timer_1800 -> 1800
                 else -> 60
             }
             prefs.timerSeconds = secs
@@ -147,6 +153,20 @@ class MainActivity : AppCompatActivity() {
         }
         timerGroup.setOnCheckedChangeListener(timerListener)
         timerGroup2.setOnCheckedChangeListener(timerListener)
+        timerGroup3.setOnCheckedChangeListener(timerListener)
+        val manualInput: android.widget.EditText = findViewById(R.id.manual_minutes)
+        val manualStatus: TextView = findViewById(R.id.manual_status)
+        findViewById<Button>(R.id.manual_set_button).setOnClickListener {
+            val mins = manualInput.text.toString().trim().toIntOrNull()
+            if (mins == null || mins < 1 || mins > 30) {
+                manualStatus.text = "Ghalat number: 1 se 30 minute ke darmiyan likhein. / Enter 1 to 30 minutes."
+            } else {
+                prefs.timerSeconds = mins * 60
+                showTimer(mins * 60)
+                manualStatus.text = "Timer set: " + mins + " min (" + (mins * 60) + " sec). LOCK dabane par yahi chalega."
+                log(manualStatus.text.toString())
+            }
+        }
 
         val volumeSwitch: Switch = findViewById(R.id.volume_switch)
         volumeSwitch.isChecked = prefs.volumeUnlock

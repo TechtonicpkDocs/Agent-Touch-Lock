@@ -212,8 +212,8 @@ object TouchLockController {
         val helper = ensureHelper(context)
         if (!helper.ok) return LockOutcome(false, helper.message)
 
-        // v1.1.0 safety: no unlimited lock. Clamp 15s..600s; <=0 means default 60s.
-        val secs = if (seconds <= 0) 60 else seconds.coerceIn(15, 600)
+        // v1.1.0 safety: no unlimited lock. Clamp 15s..1800s (30 min max, user order); <=0 means default 60s.
+        val secs = if (seconds <= 0) 60 else seconds.coerceIn(15, 1800)
         val start = ShizukuRunner.runShell(
             HELPER_PATH + " " + touchNode + " " + secs + " " + STATUS_FILE +
                 " > " + LOG_FILE + " 2>&1 & echo $!"
