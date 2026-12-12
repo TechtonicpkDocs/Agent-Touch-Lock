@@ -5,10 +5,25 @@ import android.content.Context
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("touchlock", Context.MODE_PRIVATE)
 
-    /** Auto-release timer in minutes (default 5). */
+    /** Auto-release timer in seconds: 15/30/60/120/300/600, default 60, max 600 (v1.1.0). */
+    var timerSeconds: Int
+        get() {
+            val stored = sp.getInt("timer_seconds", -1)
+            if (stored > 0) return stored.coerceIn(15, 600)
+            // Migrate old minutes pref (fresh installs showed 1 min = 60s).
+            return (sp.getInt("timer_minutes", 1) * 60).coerceIn(15, 600)
+        }
+        set(v) = sp.edit().putInt("timer_seconds", v.coerceIn(15, 600)).apply()
+
+    /** Kept for compatibility; derived from timerSeconds. */
     var timerMinutes: Int
-        get() = sp.getInt("timer_minutes", 5)
-        set(v) = sp.edit().putInt("timer_minutes", v).apply()
+        get() = (timerSeconds + 59) / 60
+        set(v) { timerSeconds = v * 60 }
+
+    /** Vibrate on lock/unlock (default ON). */
+    var vibrate: Boolean
+        get() = sp.getBoolean("vibrate", true)
+        set(v) = sp.edit().putBoolean("vibrate", v).apply()
 
     /** Volume-key unlock backup (default ON). */
     var volumeUnlock: Boolean

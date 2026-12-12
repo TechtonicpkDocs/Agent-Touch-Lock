@@ -1,165 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:padding="16dp">
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:padding="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Agent Touch Lock" android:textColor="@color/text" android:textSize="24sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Bahar ka touch band, agent ka tap chalu / Physical touch off, agent taps on"
+            android:textColor="@color/muted" android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/status_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Abhi touch khula hai (Unlocked)."
-            android:textColor="@color/text"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+        <TextView android:id="@+id/shizuku_banner" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:background="@drawable/banner_bg" android:padding="14dp"
+            android:text="Shizuku nahi chal raha / Shizuku not running — kirizuku khol kar Start karein, phir yahan tap karein."
+            android:textColor="@color/text" android:textSize="16sp" android:textStyle="bold" android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/shizuku_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Shizuku: —"
-            android:textColor="@color/text"
-            android:textSize="18sp" />
+        <TextView android:id="@+id/status_circle" android:layout_width="150dp" android:layout_height="150dp"
+            android:layout_gravity="center_horizontal" android:layout_marginTop="18dp"
+            android:background="@drawable/circle_ready" android:gravity="center"
+            android:text="READY" android:textColor="@color/text" android:textSize="22sp" android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/shizuku_button"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Shizuku Check / Ijazat" />
+        <TextView android:id="@+id/status_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:gravity="center"
+            android:text="Abhi touch khula hai (Unlocked)." android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
+        <TextView android:id="@+id/countdown_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:text="" android:textColor="@color/amber" android:textSize="18sp" android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/node_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Touchscreen node: —"
-            android:textColor="@color/text"
-            android:textSize="16sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:background="@drawable/card_bg" android:orientation="vertical" android:padding="14dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Setup / Shizuku Checklist" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
+            <TextView android:id="@+id/shizuku_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:text="Shizuku: —" android:textColor="@color/text" android:textSize="16sp" />
+            <TextView android:id="@+id/node_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="Touchscreen node: —" android:textColor="@color/muted" android:textSize="15sp" />
+            <TextView android:id="@+id/camera_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="Camera shortcut: —" android:textColor="@color/muted" android:textSize="15sp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                android:text="1) kirizuku Start karein  2) Is app ko Shizuku ijazat dein  3) LOCK dabayein / Grant permission, then press LOCK"
+                android:textColor="@color/muted" android:textSize="14sp" />
+            <Button android:id="@+id/shizuku_button" android:layout_width="match_parent" android:layout_height="56dp"
+                android:layout_marginTop="10dp" android:background="@drawable/btn_plain"
+                android:text="Shizuku Check / Ijazat dein" android:textColor="@color/text" android:textSize="16sp" />
+        </LinearLayout>
 
-        <TextView
-            android:id="@+id/camera_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Camera shortcut: —"
-            android:textColor="@color/text"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Auto-release timer (Lock kitni der baad khud khulay):"
-            android:textColor="@color/text"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/timer_group"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <RadioButton
-                android:id="@+id/timer_1"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="1 min" />
-
-            <RadioButton
-                android:id="@+id/timer_2"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="2 min" />
-
-            <RadioButton
-                android:id="@+id/timer_5"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="5 min" />
-
-            <RadioButton
-                android:id="@+id/timer_10"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="10 min" />
-
-            <RadioButton
-                android:id="@+id/timer_30"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="30 min" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
+            android:text="Auto-unlock timer (max 10 min, unlimited nahi):" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
+        <RadioGroup android:id="@+id/timer_group" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/timer_15" android:layout_width="wrap_content" android:layout_height="52dp" android:text="15s" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_30" android:layout_width="wrap_content" android:layout_height="52dp" android:text="30s" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_60" android:layout_width="wrap_content" android:layout_height="52dp" android:text="60s" android:textColor="@color/text" />
+        </RadioGroup>
+        <RadioGroup android:id="@+id/timer_group2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/timer_120" android:layout_width="wrap_content" android:layout_height="52dp" android:text="2 min" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_300" android:layout_width="wrap_content" android:layout_height="52dp" android:text="5 min" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_600" android:layout_width="wrap_content" android:layout_height="52dp" android:text="10 min" android:textColor="@color/text" />
         </RadioGroup>
 
-        <Switch
-            android:id="@+id/volume_switch"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Volume key se unlock (backup)"
-            android:textSize="18sp" />
+        <Switch android:id="@+id/volume_switch" android:layout_width="match_parent" android:layout_height="56dp"
+            android:text="Volume key se unlock (backup)" android:textColor="@color/text" android:textSize="16sp" />
+        <Switch android:id="@+id/vibrate_switch" android:layout_width="match_parent" android:layout_height="56dp"
+            android:text="Lock/Unlock par vibration" android:textColor="@color/text" android:textSize="16sp" />
 
-        <Button
-            android:id="@+id/lock_button"
-            android:layout_width="match_parent"
-            android:layout_height="72dp"
-            android:layout_marginTop="16dp"
-            android:text="LOCK — Bahar ka touch band karo"
-            android:textSize="20sp" />
+        <Button android:id="@+id/lock_button" android:layout_width="match_parent" android:layout_height="88dp"
+            android:layout_marginTop="16dp" android:background="@drawable/btn_lock"
+            android:text="START TOUCH LOCK" android:textColor="@color/text" android:textSize="22sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:text="Unlock: volume key, double power (screen off/on jaldi), ya timer khatam honay par khud"
+            android:textColor="@color/muted" android:textSize="13sp" />
+        <Button android:id="@+id/unlock_button" android:layout_width="match_parent" android:layout_height="72dp"
+            android:layout_marginTop="12dp" android:background="@drawable/btn_unlock"
+            android:text="UNLOCK — Touch wapas kholo" android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
+        <Button android:id="@+id/test_button" android:layout_width="match_parent" android:layout_height="64dp"
+            android:layout_marginTop="14dp" android:background="@drawable/btn_plain"
+            android:text="Test Grab 60s — Pehle check karein" android:textColor="@color/text" android:textSize="17sp" />
 
-        <Button
-            android:id="@+id/unlock_button"
-            android:layout_width="match_parent"
-            android:layout_height="72dp"
-            android:layout_marginTop="12dp"
-            android:text="UNLOCK — Touch wapas kholo"
-            android:textSize="20sp" />
-
-        <Button
-            android:id="@+id/test_button"
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="16dp"
-            android:text="Test Grab 60s — Pehle check karein"
-            android:textSize="18sp" />
-
-        <TextView
-            android:id="@+id/test_counter_text"
-            android:layout_width="match_parent"
-            android:layout_height="96dp"
-            android:layout_marginTop="12dp"
-            android:background="@color/accent"
-            android:gravity="center"
-            android:text="Test taps: 0"
-            android:textColor="#FFFFFF"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/test_status_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Test: Lock ke baad screen ko haath se chhoo kar dekhein — kuch nahi hona chahiye. Counter khud barhega (agent ke tap se)."
-            android:textColor="@color/text"
-            android:textSize="16sp" />
-
-        <TextView
-            android:id="@+id/log_text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text=""
-            android:textColor="@color/text"
-            android:textSize="14sp" />
-
+        <TextView android:id="@+id/test_counter_text" android:layout_width="match_parent" android:layout_height="96dp"
+            android:layout_marginTop="12dp" android:background="@drawable/card_bg" android:gravity="center"
+            android:text="Test taps: 0" android:textColor="@color/cyan" android:textSize="28sp" android:textStyle="bold" />
+        <TextView android:id="@+id/test_status_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="Test: Lock ke baad screen ko haath se chhoo kar dekhein — kuch nahi hona chahiye. Counter khud barhega (agent ke tap se)."
+            android:textColor="@color/muted" android:textSize="15sp" />
+        <TextView android:id="@+id/log_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:text="" android:textColor="@color/muted" android:textSize="13sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
+            android:gravity="center" android:text="Agent Touch Lock v1.1.0\npowered by TECHTONICPK (03200989317)"
+            android:textColor="@color/muted" android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

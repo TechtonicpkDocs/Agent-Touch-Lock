@@ -17,7 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import rikka.shizuku.Shizuku
 
 /**
- * Agent Touch Lock v1.0.3 — Urdu-first, big simple UI.
+ * Agent Touch Lock v1.1.0 FINAL — GPT dev prompt + Gemini UI prompt (navy/teal, big status circle). Grab mechanism unchanged from proven v1.0.3.
  *
  * v1.0.3 fix: helper opens the touchscreen node O_RDONLY, not O_RDWR.
  * Shell (uid 2000, via Shizuku) may only READ input devices (SELinux),
@@ -47,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var testCounterText: TextView
     private lateinit var testStatusText: TextView
     private lateinit var logText: TextView
+    private lateinit var bannerText: TextView
+    private lateinit var circleText: TextView
+    private lateinit var countdownText: TextView
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val logLines = ArrayDeque<String>()
@@ -97,6 +100,10 @@ class MainActivity : AppCompatActivity() {
         testCounterText = findViewById(R.id.test_counter_text)
         testStatusText = findViewById(R.id.test_status_text)
         logText = findViewById(R.id.log_text)
+        bannerText = findViewById(R.id.shizuku_banner)
+        circleText = findViewById(R.id.status_circle)
+        countdownText = findViewById(R.id.countdown_text)
+        bannerText.setOnClickListener { ensureShizuku() }
 
         testCounterText.setOnClickListener {
             if (testRunning) {
@@ -109,29 +116,46 @@ class MainActivity : AppCompatActivity() {
         shizukuButton.setOnClickListener { ensureShizuku() }
 
         val timerGroup: RadioGroup = findViewById(R.id.timer_group)
-        when (prefs.timerMinutes) {
-            1 -> timerGroup.check(R.id.timer_1)
-            2 -> timerGroup.check(R.id.timer_2)
-            5 -> timerGroup.check(R.id.timer_5)
-            10 -> timerGroup.check(R.id.timer_10)
-            30 -> timerGroup.check(R.id.timer_30)
-            else -> timerGroup.check(R.id.timer_5)
-        }
-        timerGroup.setOnCheckedChangeListener { _, checkedId ->
-            prefs.timerMinutes = when (checkedId) {
-                R.id.timer_1 -> 1
-                R.id.timer_2 -> 2
-                R.id.timer_10 -> 10
-                R.id.timer_30 -> 30
-                else -> 5
+        val timerGroup2: RadioGroup = findViewById(R.id.timer_group2)
+        var syncingTimer = false
+        fun showTimer(secs: Int) {
+            syncingTimer = true
+            timerGroup.clearCheck(); timerGroup2.clearCheck()
+            when (secs) {
+                15 -> timerGroup.check(R.id.timer_15)
+                30 -> timerGroup.check(R.id.timer_30)
+                120 -> timerGroup2.check(R.id.timer_120)
+                300 -> timerGroup2.check(R.id.timer_300)
+                600 -> timerGroup2.check(R.id.timer_600)
+                else -> timerGroup.check(R.id.timer_60)
             }
+            syncingTimer = false
         }
+        showTimer(prefs.timerSeconds)
+        val timerListener = RadioGroup.OnCheckedChangeListener { _, checkedId ->
+            if (syncingTimer || checkedId == -1) return@OnCheckedChangeListener
+            val secs = when (checkedId) {
+                R.id.timer_15 -> 15
+                R.id.timer_30 -> 30
+                R.id.timer_120 -> 120
+                R.id.timer_300 -> 300
+                R.id.timer_600 -> 600
+                else -> 60
+            }
+            prefs.timerSeconds = secs
+            showTimer(secs)
+        }
+        timerGroup.setOnCheckedChangeListener(timerListener)
+        timerGroup2.setOnCheckedChangeListener(timerListener)
 
         val volumeSwitch: Switch = findViewById(R.id.volume_switch)
         volumeSwitch.isChecked = prefs.volumeUnlock
         volumeSwitch.setOnCheckedChangeListener { _, checked ->
             prefs.volumeUnlock = checked
         }
+        val vibrateSwitch: Switch = findViewById(R.id.vibrate_switch)
+        vibrateSwitch.isChecked = prefs.vibrate
+        vibrateSwitch.setOnCheckedChangeListener { _, checked -> prefs.vibrate = checked }
 
         val lockButton: Button = findViewById(R.id.lock_button)
         lockButton.setOnClickListener { doLock() }
@@ -254,9 +278,20 @@ class MainActivity : AppCompatActivity() {
         val alive = ShizukuRunner.isBinderAlive()
         val granted = ShizukuRunner.hasPermission()
         shizukuText.text = when {
-            !alive -> "Shizuku: BAND hai — pehle Shizuku Start karein"
-            !granted -> "Shizuku: chal raha hai — ijazat dein"
-            else -> "Shizuku: TAYYAR hai"
+            !alive -> "[X] Shizuku: BAND hai — pehle Shizuku Start karein"
+            !granted -> "[!] Shizuku: chal raha hai — ijazat dein"
+            else -> "[OK] Shizuku: TAYYAR hai"
+        }
+        bannerText.visibility = if (alive && granted) android.view.View.GONE else android.view.View.VISIBLE
+        if (prefs.lockActive) {
+            circleText.setBackgroundResource(R.drawable.circle_locked)
+            circleText.text = "LOCKED"
+            val remain = ((prefs.lockReleaseAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+            countdownText.text = if (prefs.lockReleaseAt > 0) "Auto-unlock: " + remain + " sec baqi" else ""
+        } else {
+            circleText.setBackgroundResource(if (alive && granted) R.drawable.circle_ready else R.drawable.circle_error)
+            circleText.text = if (alive && granted) "READY" else "SETUP"
+            countdownText.text = ""
         }
     }
 
@@ -278,8 +313,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Test chal raha hai — pehle usay khatam honay dein", Toast.LENGTH_LONG).show()
             return
         }
-        val secs = prefs.timerMinutes * 60
-        log("Lock kar raha hoon (" + prefs.timerMinutes + " min timer)...")
+        val secs = prefs.timerSeconds
+        log("Lock kar raha hoon (" + secs + " sec timer)...")
         Thread {
             val result = TouchLockController.lock(this, secs)
             runOnUiThread {

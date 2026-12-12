@@ -186,7 +186,7 @@ object TouchLockController {
     fun lock(context: Context, seconds: Int): LockOutcome {
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (km.isKeyguardLocked) {
-            return LockOutcome(false, "Lock screen khuli hai — pehle PIN se unlock karein, phir Lock dabayein.")
+            return LockOutcome(false, "Lock screen/PIN khula hai, lock nahi hoga. Pehle phone unlock karein, phir LOCK dabayein. / Keyguard active: unlock the phone first.")
         }
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         if (!pm.isInteractive) {
@@ -212,7 +212,8 @@ object TouchLockController {
         val helper = ensureHelper(context)
         if (!helper.ok) return LockOutcome(false, helper.message)
 
-        val secs = if (seconds < 0) 0 else seconds
+        // v1.1.0 safety: no unlimited lock. Clamp 15s..600s; <=0 means default 60s.
+        val secs = if (seconds <= 0) 60 else seconds.coerceIn(15, 600)
         val start = ShizukuRunner.runShell(
             HELPER_PATH + " " + touchNode + " " + secs + " " + STATUS_FILE +
                 " > " + LOG_FILE + " 2>&1 & echo $!"
@@ -236,7 +237,8 @@ object TouchLockController {
         prefs.lockActive = true
         prefs.lockPid = pid
         prefs.lockNode = touchNode
-        prefs.lockReleaseAt = if (secs > 0) System.currentTimeMillis() + secs * 1000L else 0L
+        prefs.lockReleaseAt = System.currentTimeMillis() + secs * 1000L
+        vibrate(context)
         prefs.lastStatusText = "LOCKED hai — bahar ka touch band, agent ka tap chalu. Node: " + touchNode + ", PID: " + pid
         TouchLockService.start(context)
         return LockOutcome(true, "Locked. Node: " + touchNode + ", PID: " + pid + ", auto-release: " + secs + " sec", touchNode, pid)
@@ -290,7 +292,20 @@ object TouchLockController {
         } catch (e: Exception) {
             // ignore
         }
+        if (released) vibrate(context)
         return SimpleOutcome(released, prefs.lastStatusText)
+    }
+
+    fun vibrate(context: Context) {
+        try {
+            if (!Prefs(context).vibrate) return
+            val v = context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+            if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(android.os.VibrationEffect.createOneShot(120L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION") v.vibrate(120L)
+            }
+        } catch (e: Exception) { /* ignore */ }
     }
 
     /** Current grab status from the status file, or null if unreadable. */

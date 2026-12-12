@@ -18,7 +18,7 @@ class GrabReceiver : BroadcastReceiver() {
                 val prefs = Prefs(context)
                 if (prefs.lockActive) return
                 Thread {
-                    val secs = prefs.timerMinutes * 60
+                    val secs = prefs.timerSeconds
                     TouchLockController.lock(context.applicationContext, secs)
                 }.start()
             }
