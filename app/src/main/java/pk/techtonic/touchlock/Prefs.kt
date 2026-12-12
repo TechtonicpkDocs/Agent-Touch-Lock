@@ -5,15 +5,15 @@ import android.content.Context
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("touchlock", Context.MODE_PRIVATE)
 
-    /** Auto-release timer in seconds: 15/30/60/120/300/600/900/1800 + manual 1-30 min, default 60, max 1800 (30 min, user order 2026-12-12) (v1.1.0). */
+    /** Auto-release timer in seconds: 15/30/60/120/300/600/900/1800/2700 + manual 1-45 min, default 60, max 2700 (45 min, user order 2026-12-12) (v1.1.0). */
     var timerSeconds: Int
         get() {
             val stored = sp.getInt("timer_seconds", -1)
-            if (stored > 0) return stored.coerceIn(15, 1800)
+            if (stored > 0) return stored.coerceIn(15, 2700)
             // Migrate old minutes pref (fresh installs showed 1 min = 60s).
-            return (sp.getInt("timer_minutes", 1) * 60).coerceIn(15, 1800)
+            return (sp.getInt("timer_minutes", 1) * 60).coerceIn(15, 2700)
         }
-        set(v) = sp.edit().putInt("timer_seconds", v.coerceIn(15, 1800)).apply()
+        set(v) = sp.edit().putInt("timer_seconds", v.coerceIn(15, 2700)).apply()
 
     /** Kept for compatibility; derived from timerSeconds. */
     var timerMinutes: Int

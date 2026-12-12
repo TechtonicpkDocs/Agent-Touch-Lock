@@ -45,7 +45,7 @@
         </LinearLayout>
 
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
-            android:text="Auto-unlock timer (max 30 min, unlimited nahi):" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
+            android:text="Auto-unlock timer (max 45 min, unlimited nahi):" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
         <RadioGroup android:id="@+id/timer_group" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
             <RadioButton android:id="@+id/timer_15" android:layout_width="wrap_content" android:layout_height="52dp" android:text="15s" android:textColor="@color/text" />
             <RadioButton android:id="@+id/timer_30" android:layout_width="wrap_content" android:layout_height="52dp" android:text="30s" android:textColor="@color/text" />
@@ -60,10 +60,11 @@
         <RadioGroup android:id="@+id/timer_group3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
             <RadioButton android:id="@+id/timer_900" android:layout_width="wrap_content" android:layout_height="52dp" android:text="15 min" android:textColor="@color/text" />
             <RadioButton android:id="@+id/timer_1800" android:layout_width="wrap_content" android:layout_height="52dp" android:text="30 min" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_2700" android:layout_width="wrap_content" android:layout_height="52dp" android:text="45 min" android:textColor="@color/text" />
         </RadioGroup>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
             <EditText android:id="@+id/manual_minutes" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp"
-                android:hint="Manual minutes (1-30)" android:inputType="number" android:textColor="@color/text" android:textColorHint="@color/muted" />
+                android:hint="Manual minutes (1-45)" android:inputType="number" android:textColor="@color/text" android:textColorHint="@color/muted" />
             <Button android:id="@+id/manual_set_button" android:layout_width="wrap_content" android:layout_height="56dp"
                 android:background="@drawable/btn_plain" android:text="Set" android:textColor="@color/text" android:textSize="16sp" />
         </LinearLayout>

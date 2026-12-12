@@ -130,6 +130,7 @@ class MainActivity : AppCompatActivity() {
                 600 -> timerGroup2.check(R.id.timer_600)
                 900 -> timerGroup3.check(R.id.timer_900)
                 1800 -> timerGroup3.check(R.id.timer_1800)
+                2700 -> timerGroup3.check(R.id.timer_2700)
                 60 -> timerGroup.check(R.id.timer_60)
                 else -> { /* manual value: no preset selected */ }
             }
@@ -146,6 +147,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.timer_600 -> 600
                 R.id.timer_900 -> 900
                 R.id.timer_1800 -> 1800
+                R.id.timer_2700 -> 2700
                 else -> 60
             }
             prefs.timerSeconds = secs
@@ -158,8 +160,8 @@ class MainActivity : AppCompatActivity() {
         val manualStatus: TextView = findViewById(R.id.manual_status)
         findViewById<Button>(R.id.manual_set_button).setOnClickListener {
             val mins = manualInput.text.toString().trim().toIntOrNull()
-            if (mins == null || mins < 1 || mins > 30) {
-                manualStatus.text = "Ghalat number: 1 se 30 minute ke darmiyan likhein. / Enter 1 to 30 minutes."
+            if (mins == null || mins < 1 || mins > 45) {
+                manualStatus.text = "Ghalat number: 1 se 45 minute ke darmiyan likhein. / Enter 1 to 45 minutes."
             } else {
                 prefs.timerSeconds = mins * 60
                 showTimer(mins * 60)
