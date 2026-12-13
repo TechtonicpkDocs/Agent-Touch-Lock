@@ -9,7 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioManager
+import android.os.PowerManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -23,7 +23,8 @@ import androidx.core.app.NotificationCompat
  * Unlock triggers:
  *  (a) double-press power: SCREEN_OFF followed by SCREEN_ON within 1.5s
  *      (only while locked — a single press or a slow re-wake does nothing);
- *  (b) volume key press (backup): VOLUME_CHANGED_ACTION while locked;
+ *  v1.2.0 user order: volume/manual/broadcast unlock BAND hai —
+ *  touch sirf timer ya power double press se wapas chalta hai.
  *  (c) broadcast pk.techtonic.touchlock.UNLOCK (agent / shell);
  *  (d) timer: the helper itself releases at the timeout; this service
  *      also unlocks at the same deadline as a second safety net.
@@ -39,6 +40,7 @@ class TouchLockService : Service() {
     private var lastScreenOffAt: Long = 0L
     private var timerRunnable: Runnable? = null
     private var notifRunnable: Runnable? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -59,23 +61,6 @@ class TouchLockService : Service() {
         }
     }
 
-    private val volumeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val prefs = Prefs(context)
-            if (!prefs.lockActive || !prefs.volumeUnlock) return
-            if (VOLUME_CHANGED_ACTION == intent.action) {
-                // NOTE: the "android.media.EXTRA_*" value keys are literals —
-                // AudioManager has no public EXTRA_VOLUME_STREAM_VALUE /
-                // EXTRA_PREV_VOLUME_STREAM_VALUE constants in the SDK stub.
-                val prev = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
-                val cur = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
-                if (prev != -1 && cur != -1 && prev != cur) {
-                    unlockInBackground("volume key")
-                }
-            }
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
         createChannel()
@@ -85,25 +70,25 @@ class TouchLockService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
         }
         registerReceiver(screenReceiver, screenFilter)
-        val volFilter = IntentFilter(VOLUME_CHANGED_ACTION)
-        registerReceiver(volumeReceiver, volFilter)
         scheduleAutoRelease()
         startNotificationCountdown()
+        keepScreenAwake()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIF_ID, buildNotification(countdownText()))
         scheduleAutoRelease()
         startNotificationCountdown()
+        keepScreenAwake()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        releaseScreenAwake()
         cancelAutoRelease()
         notifRunnable?.let { handler.removeCallbacks(it) }
         notifRunnable = null
         try { unregisterReceiver(screenReceiver) } catch (e: IllegalArgumentException) { /* ignore */ }
-        try { unregisterReceiver(volumeReceiver) } catch (e: IllegalArgumentException) { /* ignore */ }
         super.onDestroy()
     }
 
@@ -166,7 +151,7 @@ class TouchLockService : Service() {
         val remain = ((prefs.lockReleaseAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
         val mins = remain / 60L
         val secs = remain % 60L
-        return "Touch LOCKED hai — auto-unlock: " + mins + " min " + secs + " sec baqi"
+        return "Touch LOCKED — auto-unlock: " + mins + "m " + secs + "s baqi. Unlock sirf timer ya double power se."
     }
 
     private fun startNotificationCountdown() {
@@ -188,6 +173,62 @@ class TouchLockService : Service() {
         handler.postDelayed(runnable, 5000L)
     }
 
+    /**
+     * v1.2.0 user order: lock ke doran pattern samne na aye. Pattern
+     * disable/bypass NAHI kiya jata — screen jagti rakhi jati hai taake
+     * screen off ho kar pattern trigger hi na ho: wakelock + shell se
+     * screen_off_timeout lock ki muddat se barha kar, purani value save.
+     * Power button se screen band kar di jaye to Android pattern mang
+     * sakta hai — woh OS security hai, app use nahi rokti.
+     */
+    private fun keepScreenAwake() {
+        val prefs = Prefs(this)
+        if (!prefs.lockActive) return
+        val remainMs = (prefs.lockReleaseAt - System.currentTimeMillis()).coerceAtLeast(60_000L)
+        try {
+            if (wakeLock?.isHeld != true) {
+                val pm = getSystemService(POWER_SERVICE) as PowerManager
+                @Suppress("DEPRECATION")
+                val wl = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE,
+                    "touchlock:screen"
+                )
+                wl.setReferenceCounted(false)
+                wl.acquire(remainMs + 120_000L)
+                wakeLock = wl
+            }
+        } catch (e: Exception) { /* ignore */ }
+        Thread {
+            try {
+                if (prefs.savedScreenTimeout < 0L) {
+                    val cur = ShizukuRunner.runShell("settings get system screen_off_timeout")
+                        .stdout.trim().toLongOrNull()
+                    if (cur != null && cur > 0L) prefs.savedScreenTimeout = cur
+                }
+                val needed = remainMs + 120_000L
+                ShizukuRunner.runShell("settings put system screen_off_timeout " + needed)
+            } catch (e: Exception) { /* ignore */ }
+        }.start()
+    }
+
+    /** Unlock/destroy par wakelock chhoro aur screen timeout purani value par wapas. */
+    private fun releaseScreenAwake() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (e: Exception) { /* ignore */ }
+        wakeLock = null
+        val prefs = Prefs(this)
+        val saved = prefs.savedScreenTimeout
+        if (saved > 0L) {
+            prefs.savedScreenTimeout = -1L
+            Thread {
+                try {
+                    ShizukuRunner.runShell("settings put system screen_off_timeout " + saved)
+                } catch (e: Exception) { /* ignore */ }
+            }.start()
+        }
+    }
+
     private fun buildNotification(text: String): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
@@ -207,9 +248,6 @@ class TouchLockService : Service() {
         const val CHANNEL_ID = "touchlock_guard"
         const val NOTIF_ID = 2001
         const val DOUBLE_PRESS_WINDOW_MS = 1500L
-        /** "android.media.VOLUME_CHANGED_ACTION" (literal — the AudioManager
-         *  constant is VOLUME_CHANGED_ACTION, not ACTION_VOLUME_CHANGED). */
-        const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
 
         fun start(context: Context) {
             val intent = Intent(context, TouchLockService::class.java)

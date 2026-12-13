@@ -170,11 +170,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val volumeSwitch: Switch = findViewById(R.id.volume_switch)
-        volumeSwitch.isChecked = prefs.volumeUnlock
-        volumeSwitch.setOnCheckedChangeListener { _, checked ->
-            prefs.volumeUnlock = checked
-        }
         val vibrateSwitch: Switch = findViewById(R.id.vibrate_switch)
         vibrateSwitch.isChecked = prefs.vibrate
         vibrateSwitch.setOnCheckedChangeListener { _, checked -> prefs.vibrate = checked }
@@ -201,6 +196,7 @@ class MainActivity : AppCompatActivity() {
         refreshStatus()
         if (ShizukuRunner.isReady()) detectNodeInBackground()
         recoverLockState()
+        restoreScreenTimeoutIfNeeded()
         startPeriodicRefresh()
     }
 
@@ -246,6 +242,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }.start()
+    }
+
+    /** v1.2.0 crash safety: lock nahi hai lekin purani screen timeout save hai to wapas lagao. */
+    private fun restoreScreenTimeoutIfNeeded() {
+        if (prefs.lockActive) return
+        val saved = prefs.savedScreenTimeout
+        if (saved <= 0L) return
+        prefs.savedScreenTimeout = -1L
+        Thread {
+            try {
+                ShizukuRunner.runShell("settings put system screen_off_timeout " + saved)
+            } catch (e: Exception) { /* ignore */ }
+        }.start()
+        log("Screen timeout purani value par wapas laga di (" + saved + " ms).")
     }
 
     private fun startPeriodicRefresh() {
@@ -394,6 +404,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun doUnlock(reason: String) {
+        // v1.2.0 user order: touch sirf timer ya power double press se
+        // wapas chale ga. Manual unlock button lock ke doran kaam nahi kare ga.
+        if (prefs.lockActive) {
+            Toast.makeText(this, "Unlock sirf timer khatam honay par ya power button double press se hoga.", Toast.LENGTH_LONG).show()
+            log("Manual unlock roka gaya — sirf timer ya double power.")
+            return
+        }
         Thread {
             val result = TouchLockController.unlock(this, reason)
             runOnUiThread {

@@ -23,9 +23,9 @@ class GrabReceiver : BroadcastReceiver() {
                 }.start()
             }
             ACTION_UNLOCK -> {
-                Thread {
-                    TouchLockController.unlock(context.applicationContext, "agent broadcast")
-                }.start()
+                // v1.2.0 user order: unlock sirf timer ya power double
+                // press se. Broadcast unlock band hai.
+                return
             }
         }
     }

@@ -27,7 +27,7 @@ class Prefs(context: Context) {
 
     /** Volume-key unlock backup (default ON). */
     var volumeUnlock: Boolean
-        get() = sp.getBoolean("volume_unlock", true)
+        get() = false // v1.2.0 user order: volume unlock band
         set(v) = sp.edit().putBoolean("volume_unlock", v).apply()
 
     /** Last detected touchscreen node, cached after a successful detect. */
@@ -57,6 +57,11 @@ class Prefs(context: Context) {
     var lockNode: String
         get() = sp.getString("lock_node", "") ?: ""
         set(v) = sp.edit().putString("lock_node", v).apply()
+
+    /** v1.2.0: lock se pehle ki screen_off_timeout value (-1 = koi save nahi). Crash ke baad restore ke liye. */
+    var savedScreenTimeout: Long
+        get() = sp.getLong("saved_screen_timeout", -1L)
+        set(v) = sp.edit().putLong("saved_screen_timeout", v).apply()
 
     /** Epoch millis when the auto-release fires (0 = no timer). */
     var lockReleaseAt: Long
