@@ -101,7 +101,7 @@
         <TextView android:id="@+id/log_text" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:text="" android:textColor="@color/muted" android:textSize="13sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
-            android:gravity="center" android:text="Agent Touch Lock v1.2.0\npowered by TECHTONICPK (03200989317)"
+            android:gravity="center" android:text="Agent Touch Lock v1.2.1\npowered by TECHTONICPK (03200989317)"
             android:textColor="@color/muted" android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

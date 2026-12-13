@@ -351,13 +351,30 @@ class MainActivity : AppCompatActivity() {
         // v1.2.0 Lock and Hide: agar lock pehle se laga hai to dobara grab
         // nahi karna — sirf screen peeche bhej do, lock aur timer waisa hi.
         if (hideAfterLock && prefs.lockActive) {
-            log("Lock pehle se laga hai — screen hide kar raha hoon.")
-            hideToPreviousApp()
+            log("Lock pehle se laga hai — pehle wali app maloom kar ke screen hide kar raha hoon.")
+            Thread {
+                val previous = detectPreviousAppPackage()
+                runOnUiThread { hideToPreviousApp(previous) }
+            }.start()
             return
         }
         val secs = prefs.timerSeconds
         log("Lock kar raha hoon (" + secs + " sec timer)...")
         Thread {
+            // v1.2.1 fix: lock lagne se PEHLE previous app maloom karo.
+            // Sirf moveTaskToBack par bharosa karne se task stack mein
+            // peeche wali app (maslan WhatsApp) samne aa jati thi, video
+            // wali app nahi. Ab pehle woh app save hoti hai, GRABBED
+            // confirm honay ke baad usi ko samne laya jata hai.
+            val previous = if (hideAfterLock) detectPreviousAppPackage() else null
+            if (hideAfterLock) {
+                runOnUiThread {
+                    log(
+                        if (previous != null) "Wapas lane wali app: " + previous
+                        else "Previous app maloom nahi ho saki — moveTaskToBack fallback chalega."
+                    )
+                }
+            }
             val result = TouchLockController.lock(this, secs)
             runOnUiThread {
                 log(result.message)
@@ -376,18 +393,117 @@ class MainActivity : AppCompatActivity() {
                     // foreground service + notification + auto-release chalte
                     // rehte hain. finish() istemal nahi hota.
                     log("Lock confirm ho gaya — screen hide kar raha hoon, pehle wali app samne aaye gi.")
-                    hideToPreviousApp()
+                    hideToPreviousApp(previous)
                 }
             }
         }.start()
     }
 
     /**
-     * v1.2.0: apni task ko peeche bhejo taake previous app samne aye.
-     * Hide fail ho jaye to bhi lock, service aur auto-release mehfooz
-     * rehte hain — sirf screen samne reh jati hai, user ko bata diya jata hai.
+     * v1.2.1: lock se pehle woh app maloom karo jis par wapas jana hai.
+     * Tarjeeh: (1) jis app mein media chal raha hai (video wali app,
+     * maslan YouTube — yahi asal maqsad hai), (2) recents mein touchlock
+     * ke baad sab se recent task, (3) resumed activities ki tartib.
+     * Apni app, launcher aur system UI previous app nahi samjhe jate.
+     * Background thread par chalana hai (shell call hai).
      */
-    private fun hideToPreviousApp() {
+    private fun detectPreviousAppPackage(): String? {
+        if (!ShizukuRunner.isReady()) return null
+        val skip = HashSet<String>()
+        skip.add(packageName)
+        skip.add("android")
+        skip.add("com.android.systemui")
+        skip.add("moe.shizuku.privileged.api")
+        try {
+            val home = android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_HOME)
+            val resolved = packageManager.resolveActivity(home, 0)
+            resolved?.activityInfo?.packageName?.let { skip.add(it) }
+        } catch (e: Exception) { /* launcher maloom na ho to bhi aage barho */ }
+
+        fun valid(pkg: String?): Boolean =
+            !pkg.isNullOrBlank() && pkg.contains('.') && !skip.contains(pkg)
+
+        try {
+            // 1) Chalti hui media wali app (state=3 matlab playing).
+            val media = ShizukuRunner.runShell("dumpsys media_session")
+            var currentPkg: String? = null
+            val token = Regex("""pkg=([a-zA-Z0-9_.]+)|state=PlaybackState \{state=(\d+)""")
+            for (m in token.findAll(media.stdout)) {
+                val pkg = m.groups[1]?.value
+                val state = m.groups[2]?.value
+                if (pkg != null) {
+                    currentPkg = pkg
+                } else if (state == "3" && valid(currentPkg)) {
+                    return currentPkg
+                }
+            }
+        } catch (e: Exception) { /* recents par gir jao */ }
+
+        try {
+            // 2) Recents: sab se recent task pehle aata hai.
+            val recents = ShizukuRunner.runShell("dumpsys activity recents")
+            val affinity = Regex("""\bA=([a-zA-Z0-9_.]+)""")
+            val component = Regex("""cmp=([a-zA-Z0-9_.]+)/""")
+            for (line in recents.stdout.lineSequence()) {
+                if (!line.contains("Recent #")) continue
+                val pkg = affinity.find(line)?.groups?.get(1)?.value
+                    ?: component.find(line)?.groups?.get(1)?.value
+                if (valid(pkg)) return pkg
+            }
+        } catch (e: Exception) { /* activities par gir jao */ }
+
+        try {
+            // 3) Resumed activities ki tartib.
+            val acts = ShizukuRunner.runShell(
+                "dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'"
+            )
+            val resumed = Regex("""u\d+ ([a-zA-Z0-9_.]+)/""")
+            for (m in resumed.findAll(acts.stdout)) {
+                val pkg = m.groups[1]?.value
+                if (valid(pkg)) return pkg
+            }
+        } catch (e: Exception) { /* fallback moveTaskToBack */ }
+
+        return null
+    }
+
+    /**
+     * v1.2.1: GRABBED confirm honay ke baad previous app ko shell se
+     * samne lao (monkey launcher intent maujooda task ko front par lata
+     * hai), phir apni task peeche karo. Previous app maloom na ho to
+     * purana moveTaskToBack fallback hai aur wajah log mein likhi jati
+     * hai. Hide fail ho jaye to bhi lock, service aur auto-release
+     * mehfooz rehte hain.
+     */
+    private fun hideToPreviousApp(previous: String?) {
+        if (previous == null) {
+            log("Previous app maloom nahi — moveTaskToBack fallback istemal ho raha hai.")
+            moveOwnTaskToBack()
+            return
+        }
+        Thread {
+            var brought = false
+            try {
+                val res = ShizukuRunner.runShell(
+                    "monkey -p " + previous + " -c android.intent.category.LAUNCHER 1"
+                )
+                brought = res.stdout.contains("Events injected: 1")
+            } catch (e: Exception) {
+                brought = false
+            }
+            runOnUiThread {
+                if (brought) {
+                    log("Previous app samne la di: " + previous)
+                } else {
+                    log("Previous app (" + previous + ") samne nahi aa saki — moveTaskToBack fallback.")
+                }
+                moveOwnTaskToBack()
+            }
+        }.start()
+    }
+
+    private fun moveOwnTaskToBack() {
         val moved = try {
             moveTaskToBack(true)
         } catch (e: Exception) {
