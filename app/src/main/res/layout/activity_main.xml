@@ -82,6 +82,12 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
             android:text="Unlock: volume key, double power (screen off/on jaldi), ya timer khatam honay par khud"
             android:textColor="@color/muted" android:textSize="13sp" />
+        <Button android:id="@+id/lock_hide_button" android:layout_width="match_parent" android:layout_height="80dp"
+            android:layout_marginTop="12dp" android:background="@drawable/btn_lock"
+            android:text="LOCK AND HIDE" android:textColor="@color/text" android:textSize="21sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:text="Lock lagte hi yeh screen peeche chali jaye gi, pehle wali app (maslan YouTube) samne aa jaye gi aur touch band rahe ga. / After locking, this screen hides and the previous app comes forward; touch stays locked."
+            android:textColor="@color/muted" android:textSize="13sp" />
         <Button android:id="@+id/unlock_button" android:layout_width="match_parent" android:layout_height="72dp"
             android:layout_marginTop="12dp" android:background="@drawable/btn_unlock"
             android:text="UNLOCK — Touch wapas kholo" android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
@@ -98,7 +104,7 @@
         <TextView android:id="@+id/log_text" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:text="" android:textColor="@color/muted" android:textSize="13sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
-            android:gravity="center" android:text="Agent Touch Lock v1.1.0\npowered by TECHTONICPK (03200989317)"
+            android:gravity="center" android:text="Agent Touch Lock v1.2.0\npowered by TECHTONICPK (03200989317)"
             android:textColor="@color/muted" android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

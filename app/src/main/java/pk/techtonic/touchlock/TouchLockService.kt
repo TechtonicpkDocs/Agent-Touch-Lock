@@ -38,6 +38,7 @@ class TouchLockService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastScreenOffAt: Long = 0L
     private var timerRunnable: Runnable? = null
+    private var notifRunnable: Runnable? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -87,16 +88,20 @@ class TouchLockService : Service() {
         val volFilter = IntentFilter(VOLUME_CHANGED_ACTION)
         registerReceiver(volumeReceiver, volFilter)
         scheduleAutoRelease()
+        startNotificationCountdown()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIF_ID, buildNotification("Touch Lock — dekh raha hai"))
+        startForeground(NOTIF_ID, buildNotification(countdownText()))
         scheduleAutoRelease()
+        startNotificationCountdown()
         return START_STICKY
     }
 
     override fun onDestroy() {
         cancelAutoRelease()
+        notifRunnable?.let { handler.removeCallbacks(it) }
+        notifRunnable = null
         try { unregisterReceiver(screenReceiver) } catch (e: IllegalArgumentException) { /* ignore */ }
         try { unregisterReceiver(volumeReceiver) } catch (e: IllegalArgumentException) { /* ignore */ }
         super.onDestroy()
@@ -152,6 +157,35 @@ class TouchLockService : Service() {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
+    }
+
+    /** v1.2.0: hide mode mein bhi notification par baqi waqt nazar aata rahe. */
+    private fun countdownText(): String {
+        val prefs = Prefs(this)
+        if (!prefs.lockActive || prefs.lockReleaseAt <= 0L) return "Touch Lock — dekh raha hai"
+        val remain = ((prefs.lockReleaseAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+        val mins = remain / 60L
+        val secs = remain % 60L
+        return "Touch LOCKED hai — auto-unlock: " + mins + " min " + secs + " sec baqi"
+    }
+
+    private fun startNotificationCountdown() {
+        notifRunnable?.let { handler.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                val prefs = Prefs(this@TouchLockService)
+                if (!prefs.lockActive) return
+                try {
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(NOTIF_ID, buildNotification(countdownText()))
+                } catch (e: Exception) {
+                    // ignore
+                }
+                handler.postDelayed(this, 5000L)
+            }
+        }
+        notifRunnable = runnable
+        handler.postDelayed(runnable, 5000L)
     }
 
     private fun buildNotification(text: String): Notification {

@@ -180,7 +180,10 @@ class MainActivity : AppCompatActivity() {
         vibrateSwitch.setOnCheckedChangeListener { _, checked -> prefs.vibrate = checked }
 
         val lockButton: Button = findViewById(R.id.lock_button)
-        lockButton.setOnClickListener { doLock() }
+        lockButton.setOnClickListener { doLock(hideAfterLock = false) }
+
+        val lockHideButton: Button = findViewById(R.id.lock_hide_button)
+        lockHideButton.setOnClickListener { doLock(hideAfterLock = true) }
 
         val unlockButton: Button = findViewById(R.id.unlock_button)
         unlockButton.setOnClickListener { doUnlock("button") }
@@ -330,9 +333,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun doLock() {
+    private fun doLock(hideAfterLock: Boolean) {
         if (testRunning) {
             Toast.makeText(this, "Test chal raha hai — pehle usay khatam honay dein", Toast.LENGTH_LONG).show()
+            return
+        }
+        // v1.2.0 Lock and Hide: agar lock pehle se laga hai to dobara grab
+        // nahi karna — sirf screen peeche bhej do, lock aur timer waisa hi.
+        if (hideAfterLock && prefs.lockActive) {
+            log("Lock pehle se laga hai — screen hide kar raha hoon.")
+            hideToPreviousApp()
             return
         }
         val secs = prefs.timerSeconds
@@ -344,14 +354,43 @@ class MainActivity : AppCompatActivity() {
                 statusText.text = prefs.lastStatusText
                 nodeText.text = "Touchscreen node: " + (prefs.touchNode ?: "—")
                 if (!result.ok) {
+                    // Lock confirm nahi hua — hide bilkul nahi karna.
                     AlertDialog.Builder(this)
                         .setTitle("Lock nahi hua")
                         .setMessage(result.message)
                         .setPositiveButton("Theek hai", null)
                         .show()
+                } else if (hideAfterLock) {
+                    // GRABBED confirm honay ke BAAD hi hide: pehle wali app
+                    // (maslan YouTube) samne aati hai, touch band rehta hai,
+                    // foreground service + notification + auto-release chalte
+                    // rehte hain. finish() istemal nahi hota.
+                    log("Lock confirm ho gaya — screen hide kar raha hoon, pehle wali app samne aaye gi.")
+                    hideToPreviousApp()
                 }
             }
         }.start()
+    }
+
+    /**
+     * v1.2.0: apni task ko peeche bhejo taake previous app samne aye.
+     * Hide fail ho jaye to bhi lock, service aur auto-release mehfooz
+     * rehte hain — sirf screen samne reh jati hai, user ko bata diya jata hai.
+     */
+    private fun hideToPreviousApp() {
+        val moved = try {
+            moveTaskToBack(true)
+        } catch (e: Exception) {
+            false
+        }
+        if (!moved) {
+            log("Screen hide nahi ho saki — lock phir bhi laga hai, timer par khud khul jaye ga.")
+            Toast.makeText(
+                this,
+                "Lock lag gaya hai lekin screen hide nahi hui. Timer par touch khud khul jaye ga.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun doUnlock(reason: String) {
