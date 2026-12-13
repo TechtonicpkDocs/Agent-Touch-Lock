@@ -55,7 +55,15 @@ class TouchLockService : Service() {
                     lastScreenOffAt = 0L
                     if (offAt > 0 && System.currentTimeMillis() - offAt <= DOUBLE_PRESS_WINDOW_MS) {
                         unlockInBackground("power double-press")
+                    } else {
+                        // v1.2.2 user shart: single power / pattern screen par
+                        // touch band rahe. Grab check karo, chuta ho to dobara.
+                        watchdogCheck()
                     }
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    // Pattern khul bhi jaye to touch band rahe muqarrar time tak.
+                    watchdogCheck()
                 }
             }
         }
@@ -68,6 +76,7 @@ class TouchLockService : Service() {
         val screenFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         registerReceiver(screenReceiver, screenFilter)
         scheduleAutoRelease()
@@ -114,6 +123,37 @@ class TouchLockService : Service() {
     private fun cancelAutoRelease() {
         timerRunnable?.let { handler.removeCallbacks(it) }
         timerRunnable = null
+    }
+
+    /**
+     * v1.2.2 watchdog: lock active hai aur timer baqi hai lekin grab
+     * process mar gaya hai to foran dobara grab karo — pattern screen,
+     * home screen, koi bhi screen ho, physical touch band rahe.
+     * Touch sirf timer ya double power par wapas aata hai.
+     */
+    @Volatile private var watchdogRunning = false
+    private fun watchdogCheck() {
+        if (watchdogRunning) return
+        val prefs = Prefs(this)
+        if (!prefs.lockActive) return
+        if (prefs.lockReleaseAt - System.currentTimeMillis() <= 3000L) return
+        watchdogRunning = true
+        Thread {
+            try {
+                val p2 = Prefs(this)
+                val pid = p2.lockPid
+                val alive = pid > 0 && TouchLockController.isProcessAlive(pid)
+                val status = TouchLockController.readStatusFile()
+                val grabbed = status != null && status.startsWith("GRABBED")
+                if (p2.lockActive && (!alive || !grabbed)) {
+                    TouchLockController.relockForWatchdog(this)
+                }
+            } catch (e: Exception) {
+                // agle 5 sec check par dobara koshish hogi
+            } finally {
+                watchdogRunning = false
+            }
+        }.start()
     }
 
     private fun unlockInBackground(reason: String) {
@@ -166,6 +206,7 @@ class TouchLockService : Service() {
                 } catch (e: Exception) {
                     // ignore
                 }
+                watchdogCheck()
                 handler.postDelayed(this, 5000L)
             }
         }

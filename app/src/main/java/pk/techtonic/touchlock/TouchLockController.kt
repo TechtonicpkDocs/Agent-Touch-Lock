@@ -244,6 +244,44 @@ object TouchLockController {
         return LockOutcome(true, "Locked. Node: " + touchNode + ", PID: " + pid + ", auto-release: " + secs + " sec", touchNode, pid)
     }
 
+    /**
+     * v1.2.2 watchdog re-grab: lock ke doran grab chute (helper mar jaye)
+     * to foran dobara grab karo, chahe pattern screen ho ya screen off.
+     * Keyguard/screen-off check yahan NAHI hai — woh sirf naye lock ke
+     * liye hai. Asal release time barqarar rehta hai, timer barhta nahi.
+     */
+    fun relockForWatchdog(context: Context): Boolean {
+        val prefs = Prefs(context)
+        if (!prefs.lockActive) return false
+        val remainMs = prefs.lockReleaseAt - System.currentTimeMillis()
+        if (remainMs <= 3000L) return false
+        if (!ShizukuRunner.isReady()) return false
+        val touchNode = prefs.lockNode.ifBlank { prefs.touchNode ?: "" }
+        if (touchNode.isBlank()) return false
+        val helper = ensureHelper(context)
+        if (!helper.ok) return false
+        val secs = ((remainMs + 999L) / 1000L).toInt().coerceIn(15, 2700)
+        val start = ShizukuRunner.runShell(
+            HELPER_PATH + " " + touchNode + " " + secs + " " + STATUS_FILE +
+                " > " + LOG_FILE + " 2>&1 & echo $!"
+        )
+        val pid = start.stdout.trim().toLongOrNull() ?: return false
+        if (pid <= 0) return false
+        try { Thread.sleep(1500) } catch (e: InterruptedException) { }
+        var grabStatus = readStatusFile()
+        if (grabStatus == null || !grabStatus.startsWith("GRABBED")) {
+            try { Thread.sleep(1500) } catch (e: InterruptedException) { }
+            grabStatus = readStatusFile()
+        }
+        if (grabStatus == null || !grabStatus.startsWith("GRABBED")) {
+            ShizukuRunner.runShell("kill -9 " + pid + " 2>/dev/null")
+            return false
+        }
+        prefs.lockPid = pid
+        prefs.lastStatusText = "LOCKED hai — grab dobara lag gaya (watchdog), touch band hai."
+        return true
+    }
+
     /** Release the lock (SIGTERM, then SIGKILL if needed). */
     fun unlock(context: Context, reason: String): SimpleOutcome {
         val prefs = Prefs(context)
