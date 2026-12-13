@@ -79,6 +79,18 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
             android:text="Unlock SIRF do tareeqon se: timer khatam honay par, ya power button double press se. Volume/manual unlock band hai."
             android:textColor="@color/muted" android:textSize="13sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+            android:text="LOCK AND HIDE ke baad konsi app samne aye? / Which app comes forward after Lock and Hide?"
+            android:textColor="@color/text" android:textSize="15sp" android:textStyle="bold" />
+        <RadioGroup android:id="@+id/target_group" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/target_auto" android:layout_width="wrap_content" android:layout_height="52dp" android:text="Auto (video wali)" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_playit" android:layout_width="wrap_content" android:layout_height="52dp" android:text="Playit" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_youtube" android:layout_width="wrap_content" android:layout_height="52dp" android:text="YouTube" android:textColor="@color/text" />
+        </RadioGroup>
+        <RadioGroup android:id="@+id/target_group2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/target_facebook" android:layout_width="wrap_content" android:layout_height="52dp" android:text="Facebook" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_whatsapp" android:layout_width="wrap_content" android:layout_height="52dp" android:text="WhatsApp" android:textColor="@color/text" />
+        </RadioGroup>
         <Button android:id="@+id/lock_hide_button" android:layout_width="match_parent" android:layout_height="80dp"
             android:layout_marginTop="12dp" android:background="@drawable/btn_lock"
             android:text="LOCK AND HIDE" android:textColor="@color/text" android:textSize="21sp" android:textStyle="bold" />
@@ -101,7 +113,7 @@
         <TextView android:id="@+id/log_text" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:text="" android:textColor="@color/muted" android:textSize="13sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
-            android:gravity="center" android:text="Agent Touch Lock v1.2.1\npowered by TECHTONICPK (03200989317)"
+            android:gravity="center" android:text="Agent Touch Lock v1.2.2\npowered by TECHTONICPK (03200989317)"
             android:textColor="@color/muted" android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

@@ -63,6 +63,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("saved_screen_timeout", -1L)
         set(v) = sp.edit().putLong("saved_screen_timeout", v).apply()
 
+    /** v1.2.2: LOCK AND HIDE ke baad samne lane wali app ("" = Auto, video wali app khud dhoondo). */
+    var hideTargetPackage: String
+        get() = sp.getString("hide_target_package", "") ?: ""
+        set(v) = sp.edit().putString("hide_target_package", v).apply()
+
     /** Epoch millis when the auto-release fires (0 = no timer). */
     var lockReleaseAt: Long
         get() = sp.getLong("lock_release_at", 0L)

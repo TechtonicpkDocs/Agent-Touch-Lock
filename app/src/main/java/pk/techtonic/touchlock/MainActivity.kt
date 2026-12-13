@@ -174,6 +174,39 @@ class MainActivity : AppCompatActivity() {
         vibrateSwitch.isChecked = prefs.vibrate
         vibrateSwitch.setOnCheckedChangeListener { _, checked -> prefs.vibrate = checked }
 
+        // v1.2.2: user khud chun sakta hai LOCK AND HIDE ke baad konsi app
+        // samne aye (Playit cartoon wala asal use case). Auto = video wali app.
+        val targetGroup: RadioGroup = findViewById(R.id.target_group)
+        val targetGroup2: RadioGroup = findViewById(R.id.target_group2)
+        var syncingTarget = false
+        fun showTarget(pkg: String) {
+            syncingTarget = true
+            targetGroup.clearCheck(); targetGroup2.clearCheck()
+            when (pkg) {
+                "com.playit.videoplayer" -> targetGroup.check(R.id.target_playit)
+                "com.google.android.youtube" -> targetGroup.check(R.id.target_youtube)
+                "com.facebook.katana" -> targetGroup2.check(R.id.target_facebook)
+                "com.whatsapp" -> targetGroup2.check(R.id.target_whatsapp)
+                else -> targetGroup.check(R.id.target_auto)
+            }
+            syncingTarget = false
+        }
+        showTarget(prefs.hideTargetPackage)
+        val targetListener = RadioGroup.OnCheckedChangeListener { _, checkedId ->
+            if (syncingTarget || checkedId == -1) return@OnCheckedChangeListener
+            prefs.hideTargetPackage = when (checkedId) {
+                R.id.target_playit -> "com.playit.videoplayer"
+                R.id.target_youtube -> "com.google.android.youtube"
+                R.id.target_facebook -> "com.facebook.katana"
+                R.id.target_whatsapp -> "com.whatsapp"
+                else -> ""
+            }
+            showTarget(prefs.hideTargetPackage)
+            log("LOCK AND HIDE target: " + if (prefs.hideTargetPackage.isEmpty()) "Auto (video wali app)" else prefs.hideTargetPackage)
+        }
+        targetGroup.setOnCheckedChangeListener(targetListener)
+        targetGroup2.setOnCheckedChangeListener(targetListener)
+
         val lockButton: Button = findViewById(R.id.lock_button)
         lockButton.setOnClickListener { doLock(hideAfterLock = false) }
 
@@ -408,6 +441,12 @@ class MainActivity : AppCompatActivity() {
      * Background thread par chalana hai (shell call hai).
      */
     private fun detectPreviousAppPackage(): String? {
+        // v1.2.2: user ne app chuni hai to andaza khatam, wahi samne aye gi.
+        val chosen = prefs.hideTargetPackage
+        if (chosen.isNotBlank()) {
+            runOnUiThread { log("Target app user ki chuni hui hai: " + chosen) }
+            return chosen
+        }
         if (!ShizukuRunner.isReady()) return null
         val skip = HashSet<String>()
         skip.add(packageName)
@@ -428,7 +467,10 @@ class MainActivity : AppCompatActivity() {
             // 1) Chalti hui media wali app (state=3 matlab playing).
             val media = ShizukuRunner.runShell("dumpsys media_session")
             var currentPkg: String? = null
-            val token = Regex("""pkg=([a-zA-Z0-9_.]+)|state=PlaybackState \{state=(\d+)""")
+            // v1.2.2 BUG FIX: dumpsys media_session mein "package=" hota hai,
+            // "pkg=" nahi. v1.2.1 ka regex kabhi match nahi hua, is liye
+            // video wali app mili hi nahi aur recents se WhatsApp aa gaya.
+            val token = Regex("""(?:package|pkg)=([a-zA-Z0-9_.]+)|state=PlaybackState \{state=(\d+)""")
             for (m in token.findAll(media.stdout)) {
                 val pkg = m.groups[1]?.value
                 val state = m.groups[2]?.value
@@ -483,24 +525,48 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Thread {
-            var brought = false
-            try {
-                val res = ShizukuRunner.runShell(
-                    "monkey -p " + previous + " -c android.intent.category.LAUNCHER 1"
-                )
-                brought = res.stdout.contains("Events injected: 1")
-            } catch (e: Exception) {
-                brought = false
-            }
-            runOnUiThread {
-                if (brought) {
-                    log("Previous app samne la di: " + previous)
-                } else {
-                    log("Previous app (" + previous + ") samne nahi aa saki — moveTaskToBack fallback.")
+            // v1.2.2: previous app samne lao, intezar karo, foreground
+            // verify karo, na aye to dobara koshish. moveTaskToBack sirf
+            // tab jab apni app abhi bhi samne ho, warna woh peeche wali
+            // (WhatsApp) ko samne la sakta hai — yahi v1.2.1 ki race thi.
+            var foreground: String? = null
+            for (attempt in 1..3) {
+                try {
+                    ShizukuRunner.runShell(
+                        "monkey -p " + previous + " -c android.intent.category.LAUNCHER 1"
+                    )
+                } catch (e: Exception) { /* verify par gir jao */ }
+                try { Thread.sleep(1200L) } catch (e: Exception) { }
+                foreground = currentForegroundPackage()
+                if (foreground == previous) break
+                val fg = foreground
+                runOnUiThread {
+                    log("Koshish " + attempt + ": samne " + (fg ?: "maloom nahi") + " hai, " + previous + " nahi — dobara.")
                 }
-                moveOwnTaskToBack()
+            }
+            val fgFinal = foreground
+            runOnUiThread {
+                if (fgFinal == previous) {
+                    log("Previous app samne aa gayi aur verify ho gayi: " + previous)
+                } else {
+                    log("Previous app (" + previous + ") samne verify nahi hui, samne hai: " + (fgFinal ?: "maloom nahi"))
+                    if (fgFinal == packageName) moveOwnTaskToBack()
+                }
             }
         }.start()
+    }
+
+    /** Shell se abhi samne wali (resumed) app ka package. Background thread. */
+    private fun currentForegroundPackage(): String? {
+        return try {
+            val acts = ShizukuRunner.runShell(
+                "dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity'"
+            )
+            val resumed = Regex("""u\d+ ([a-zA-Z0-9_.]+)/""")
+            resumed.find(acts.stdout)?.groups?.get(1)?.value
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun moveOwnTaskToBack() {
