@@ -81,6 +81,11 @@
             <RadioButton android:id="@+id/timer_1800" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_1800" android:textColor="@color/text" />
             <RadioButton android:id="@+id/timer_2700" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_2700" android:textColor="@color/text" />
         </RadioGroup>
+        <RadioGroup android:id="@+id/timer_group4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/timer_3600" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_3600" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_5400" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_5400" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_7200" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_7200" android:textColor="@color/text" />
+        </RadioGroup>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
             <EditText android:id="@+id/manual_minutes" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp"
                 android:hint="@string/manual_hint" android:inputType="number" android:textColor="@color/text" android:textColorHint="@color/muted" />
@@ -97,6 +102,20 @@
             android:text="@string/lock_button" android:textColor="@color/text" android:textSize="22sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
             android:text="@string/unlock_rule_note"
+            android:textColor="@color/muted" android:textSize="13sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
+            android:text="@string/delay_title" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
+        <RadioGroup android:id="@+id/delay_group" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <RadioButton android:id="@+id/delay_1" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/delay_1" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/delay_2" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/delay_2" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/delay_5" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/delay_5" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/delay_10" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/delay_10" android:textColor="@color/text" />
+        </RadioGroup>
+        <Button android:id="@+id/delay_lock_button" android:layout_width="match_parent" android:layout_height="80dp"
+            android:layout_marginTop="8dp" android:background="@drawable/btn_lock"
+            android:text="@string/delay_lock_button" android:textColor="@color/text" android:textSize="21sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:text="@string/delay_note"
             android:textColor="@color/muted" android:textSize="13sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
             android:text="@string/target_title"

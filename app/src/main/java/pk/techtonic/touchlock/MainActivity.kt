@@ -137,10 +137,11 @@ class MainActivity : AppCompatActivity() {
         val timerGroup: RadioGroup = findViewById(R.id.timer_group)
         val timerGroup2: RadioGroup = findViewById(R.id.timer_group2)
         val timerGroup3: RadioGroup = findViewById(R.id.timer_group3)
+        val timerGroup4: RadioGroup = findViewById(R.id.timer_group4)
         var syncingTimer = false
         fun showTimer(secs: Int) {
             syncingTimer = true
-            timerGroup.clearCheck(); timerGroup2.clearCheck(); timerGroup3.clearCheck()
+            timerGroup.clearCheck(); timerGroup2.clearCheck(); timerGroup3.clearCheck(); timerGroup4.clearCheck()
             when (secs) {
                 15 -> timerGroup.check(R.id.timer_15)
                 30 -> timerGroup.check(R.id.timer_30)
@@ -150,6 +151,9 @@ class MainActivity : AppCompatActivity() {
                 900 -> timerGroup3.check(R.id.timer_900)
                 1800 -> timerGroup3.check(R.id.timer_1800)
                 2700 -> timerGroup3.check(R.id.timer_2700)
+                3600 -> timerGroup4.check(R.id.timer_3600)
+                5400 -> timerGroup4.check(R.id.timer_5400)
+                7200 -> timerGroup4.check(R.id.timer_7200)
                 60 -> timerGroup.check(R.id.timer_60)
                 else -> { /* manual value: no preset selected */ }
             }
@@ -167,6 +171,9 @@ class MainActivity : AppCompatActivity() {
                 R.id.timer_900 -> 900
                 R.id.timer_1800 -> 1800
                 R.id.timer_2700 -> 2700
+                R.id.timer_3600 -> 3600
+                R.id.timer_5400 -> 5400
+                R.id.timer_7200 -> 7200
                 else -> 60
             }
             prefs.timerSeconds = secs
@@ -175,11 +182,12 @@ class MainActivity : AppCompatActivity() {
         timerGroup.setOnCheckedChangeListener(timerListener)
         timerGroup2.setOnCheckedChangeListener(timerListener)
         timerGroup3.setOnCheckedChangeListener(timerListener)
+        timerGroup4.setOnCheckedChangeListener(timerListener)
         val manualInput: android.widget.EditText = findViewById(R.id.manual_minutes)
         val manualStatus: TextView = findViewById(R.id.manual_status)
         findViewById<Button>(R.id.manual_set_button).setOnClickListener {
             val mins = manualInput.text.toString().trim().toIntOrNull()
-            if (mins == null || mins < 1 || mins > 45) {
+            if (mins == null || mins < 1 || mins > 180) {
                 manualStatus.text = getString(R.string.manual_error)
             } else {
                 prefs.timerSeconds = mins * 60
@@ -235,6 +243,25 @@ class MainActivity : AppCompatActivity() {
         }
         targetGroup.setOnCheckedChangeListener(targetListener)
         targetGroup2.setOnCheckedChangeListener(targetListener)
+
+        // v1.4.0 delayed lock: grace time selector (1/2/5/10 minutes).
+        val delayGroup: RadioGroup = findViewById(R.id.delay_group)
+        when (prefs.delayMinutes) {
+            2 -> delayGroup.check(R.id.delay_2)
+            5 -> delayGroup.check(R.id.delay_5)
+            10 -> delayGroup.check(R.id.delay_10)
+            else -> delayGroup.check(R.id.delay_1)
+        }
+        delayGroup.setOnCheckedChangeListener { _, checkedId ->
+            prefs.delayMinutes = when (checkedId) {
+                R.id.delay_2 -> 2
+                R.id.delay_5 -> 5
+                R.id.delay_10 -> 10
+                else -> 1
+            }
+        }
+        val delayLockButton: Button = findViewById(R.id.delay_lock_button)
+        delayLockButton.setOnClickListener { doDelayedLock() }
 
         val lockButton: Button = findViewById(R.id.lock_button)
         lockButton.setOnClickListener { doLock(hideAfterLock = false) }
@@ -359,7 +386,12 @@ class MainActivity : AppCompatActivity() {
 
     /** If the app was killed while locked, check whether the grab is still alive. */
     private fun recoverLockState() {
-        if (!prefs.lockActive) return
+        if (!prefs.lockActive) {
+            // v1.4.0: a pending delayed lock survives an app restart; the
+            // service re-arms it (or engages at once if the time passed).
+            if (prefs.delayLockAt > 0L) TouchLockService.start(this)
+            return
+        }
         Thread {
             val status = TouchLockController.readStatusFile()
             val alive = prefs.lockPid > 0 && TouchLockController.isProcessAlive(prefs.lockPid)
@@ -472,7 +504,12 @@ class MainActivity : AppCompatActivity() {
             circleText.text = getString(
                 if (alive && granted) R.string.circle_ready else R.string.circle_setup
             )
-            countdownText.text = ""
+            countdownText.text = if (prefs.delayLockAt > 0L) {
+                val remainDelay = ((prefs.delayLockAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                getString(R.string.delay_countdown, LocaleHelper.num(this, remainDelay))
+            } else {
+                ""
+            }
         }
     }
 
@@ -507,6 +544,8 @@ class MainActivity : AppCompatActivity() {
             }.start()
             return
         }
+        prefs.delayLockAt = 0L
+        prefs.delayLockSeconds = 0
         val secs = prefs.timerSeconds
         log(getString(R.string.log_locking, LocaleHelper.num(this, secs)))
         Thread {
@@ -711,9 +750,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * v1.4.0 delayed lock (user order): the child asks for the phone
+     * unlocked; touch keeps working for the chosen grace time
+     * (1/2/5/10 minutes), then touch disables itself automatically for
+     * the chosen lock duration. Cancel only by triple-pressing power —
+     * deliberately no in-app cancel a child could tap.
+     */
+    private fun doDelayedLock() {
+        if (testRunning) {
+            Toast.makeText(this, R.string.toast_test_running, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (prefs.lockActive) {
+            Toast.makeText(this, R.string.toast_delay_already_locked, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (prefs.delayLockAt > 0L) {
+            Toast.makeText(this, R.string.toast_delay_already, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!ShizukuRunner.isReady()) {
+            ensureShizuku()
+            return
+        }
+        prefs.delayLockSeconds = prefs.timerSeconds
+        prefs.delayLockAt = System.currentTimeMillis() + prefs.delayMinutes * 60_000L
+        val msg = getString(
+            R.string.status_delay_started,
+            LocaleHelper.num(this, prefs.delayMinutes),
+            LocaleHelper.num(this, (prefs.delayLockSeconds + 59) / 60)
+        )
+        prefs.lastStatusText = msg
+        statusText.text = msg
+        log(msg)
+        TouchLockService.start(this)
+        refreshStatus()
+    }
+
     private fun doUnlock(reason: String) {
         // v1.2.0 user order: touch returns only by timer or power
-        // double-press. The manual unlock button does nothing while locked.
+        // triple-press (v1.4.0). The manual unlock button does nothing while locked.
         if (prefs.lockActive) {
             Toast.makeText(this, R.string.toast_manual_unlock_blocked, Toast.LENGTH_LONG).show()
             log(getString(R.string.log_manual_unlock_blocked))

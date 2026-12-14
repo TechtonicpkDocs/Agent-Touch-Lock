@@ -1,6 +1,6 @@
 # Agent Touch Lock — TECHTONICPK
 
-**v1.3.0 — personal tool (no licensing/activation, like Phone Free).**
+**v1.4.0 — personal tool (no licensing/activation, like Phone Free).**
 
 ## What it does
 
@@ -10,9 +10,15 @@ agent's injected taps keep working.
 
 **Unlock works in only two ways** (v1.2.0 user order):
 
-1. The auto-release timer ends (presets 15 seconds to 45 minutes, or a
-   manual value of 1–45 minutes; unlimited is not allowed).
-2. Double-press the power button (OFF then ON within 1.5 seconds).
+1. The auto-release timer ends (presets 15 seconds to 120 minutes, or a
+   manual value of 1–180 minutes; unlimited is not allowed — long cartoon
+   movies are covered).
+2. Triple-press the power button (three quick presses; v1.4.0 user order —
+   the old double-press unlock is removed).
+
+**Delayed lock (v1.4.0):** choose a grace time (1/2/5/10 minutes); touch
+keeps working, then disables itself automatically for the chosen lock
+duration. Triple-press power during the grace time to cancel.
 
 Volume, manual-button and broadcast unlock are disabled. **Lock and Hide**
 locks the touch, then brings the previous app (or a user-chosen app:
@@ -86,11 +92,11 @@ GitHub Actions only (no APK build on the VM). A push to `main` compiles
 the helper with the NDK, runs `./gradlew assembleDebug`, verifies the APK
 (aapt badging, apksigner certificate, helper binaries for both ABIs
 stored uncompressed, Nastaleeq font subset present) and uploads the
-artifact `agent-touch-lock-v1.3.0-debug`.
+artifact `agent-touch-lock-v1.4.0-debug`.
 
 - Package: `pk.techtonic.touchlock` (debug build:
   `pk.techtonic.touchlock.debug`)
-- minSdk 24, targetSdk 34, versionCode 9, versionName 1.3.0
+- minSdk 24, targetSdk 34, versionCode 10, versionName 1.4.0
 - **Fixed signing (v1.3.0):** builds are signed with the fixed TECHTONICPK
   keystore, decoded in CI from GitHub secrets
   (`TECHTONICPK_KEYSTORE_BASE64`, `TECHTONICPK_KEYSTORE_PASSWORD`,

@@ -218,8 +218,8 @@ object TouchLockController {
         val helper = ensureHelper(context)
         if (!helper.ok) return LockOutcome(false, helper.message)
 
-        // v1.1.0 safety: no unlimited lock. Clamp 15s..2700s (45 min max, user order); <=0 means default 60s.
-        val secs = if (seconds <= 0) 60 else seconds.coerceIn(15, 2700)
+        // v1.1.0 safety: no unlimited lock. Clamp 15s..10800s (180 min max, v1.4.0 user order for long movies); <=0 means default 60s.
+        val secs = if (seconds <= 0) 60 else seconds.coerceIn(15, 10800)
         val start = ShizukuRunner.runShell(
             HELPER_PATH + " " + touchNode + " " + secs + " " + STATUS_FILE +
                 " > " + LOG_FILE + " 2>&1 & echo $!"
@@ -240,6 +240,8 @@ object TouchLockController {
             ShizukuRunner.runShell("kill -9 " + pid + " 2>/dev/null")
             return LockOutcome(false, ctx.getString(R.string.err_grab_failed, grabStatus ?: ctx.getString(R.string.status_none), log))
         }
+        prefs.delayLockAt = 0L
+        prefs.delayLockSeconds = 0
         prefs.lockActive = true
         prefs.lockPid = pid
         prefs.lockNode = touchNode
@@ -267,7 +269,7 @@ object TouchLockController {
         if (touchNode.isBlank()) return false
         val helper = ensureHelper(context)
         if (!helper.ok) return false
-        val secs = ((remainMs + 999L) / 1000L).toInt().coerceIn(15, 2700)
+        val secs = ((remainMs + 999L) / 1000L).toInt().coerceIn(15, 10800)
         val start = ShizukuRunner.runShell(
             HELPER_PATH + " " + touchNode + " " + secs + " " + STATUS_FILE +
                 " > " + LOG_FILE + " 2>&1 & echo $!"
@@ -329,6 +331,8 @@ object TouchLockController {
         prefs.lockPid = 0L
         prefs.lockNode = ""
         prefs.lockReleaseAt = 0L
+        prefs.delayLockAt = 0L
+        prefs.delayLockSeconds = 0
         prefs.lastStatusText = if (released) {
             ctx.getString(R.string.status_unlocked_reason, reason)
         } else {

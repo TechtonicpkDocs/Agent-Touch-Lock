@@ -21,15 +21,30 @@ class Prefs(context: Context) {
         get() = sp.getString("status_language", "") ?: ""
         set(v) = sp.edit().putString("status_language", v).apply()
 
-    /** Auto-release timer in seconds: 15/30/60/120/300/600/900/1800/2700 + manual 1-45 min, default 60, max 2700 (45 min, user order 2026-12-12) (v1.1.0). */
+    /** Auto-release timer in seconds: presets 15s-120min + manual 1-180 min, default 60, max 10800 (180 min; v1.4.0 user order: cartoon movies run longer than 45 minutes). */
     var timerSeconds: Int
         get() {
             val stored = sp.getInt("timer_seconds", -1)
-            if (stored > 0) return stored.coerceIn(15, 2700)
+            if (stored > 0) return stored.coerceIn(15, 10800)
             // Migrate old minutes pref (fresh installs showed 1 min = 60s).
-            return (sp.getInt("timer_minutes", 1) * 60).coerceIn(15, 2700)
+            return (sp.getInt("timer_minutes", 1) * 60).coerceIn(15, 10800)
         }
-        set(v) = sp.edit().putInt("timer_seconds", v.coerceIn(15, 2700)).apply()
+        set(v) = sp.edit().putInt("timer_seconds", v.coerceIn(15, 10800)).apply()
+
+    /** v1.4.0 delayed lock: grace minutes before touch disables itself (1/2/5/10, default 1). */
+    var delayMinutes: Int
+        get() = sp.getInt("delay_minutes", 1).let { if (it in listOf(1, 2, 5, 10)) it else 1 }
+        set(v) = sp.edit().putInt("delay_minutes", if (v in listOf(1, 2, 5, 10)) v else 1).apply()
+
+    /** Epoch millis when a pending delayed lock engages (0 = none pending). */
+    var delayLockAt: Long
+        get() = sp.getLong("delay_lock_at", 0L)
+        set(v) = sp.edit().putLong("delay_lock_at", v).apply()
+
+    /** Lock duration in seconds captured when the delayed lock was set. */
+    var delayLockSeconds: Int
+        get() = sp.getInt("delay_lock_seconds", 0)
+        set(v) = sp.edit().putInt("delay_lock_seconds", v).apply()
 
     /** Kept for compatibility; derived from timerSeconds. */
     var timerMinutes: Int

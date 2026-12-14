@@ -21,43 +21,48 @@ import androidx.core.app.NotificationCompat
  * engaged and enforces the auto-release timer.
  *
  * Unlock triggers:
- *  (a) double-press power: SCREEN_OFF followed by SCREEN_ON within 1.5s
- *      (only while locked — a single press or a slow re-wake does nothing);
+ *  (a) v1.4.0 user order: TRIPLE-press power — three quick power presses
+ *      (screen off/on/off, each gap within 1.3s) unlock and wake the
+ *      screen. The old double-press unlock is REMOVED on his order, so a
+ *      child cannot unlock by pressing twice and the camera shortcut
+ *      gesture no longer matters. A single or double press does nothing
+ *      except the watchdog check.
  *  v1.2.0 user order: volume/manual/broadcast unlock is disabled —
- *  touch returns only by timer or power double-press.
- *  (c) broadcast pk.techtonic.touchlock.UNLOCK (agent / shell);
+ *  touch returns only by timer or power triple-press.
  *  (d) timer: the helper itself releases at the timeout; this service
  *      also unlocks at the same deadline as a second safety net.
  *
- * Known conflict: if the phone's "quickly open camera" gesture is ON,
- * a double-press of power ALSO opens the camera. The lock still releases
- * (that is the point), the camera simply opens on top. MainActivity shows
- * the gesture state so the user can switch the primary unlock to volume.
+ * v1.4.0 delayed lock: the parent sets a grace time (1/2/5/10 minutes);
+ * touch keeps working, then this service engages the lock by itself for
+ * the chosen lock duration. Triple-press power during the grace time
+ * cancels the pending delayed lock (there is deliberately no in-app
+ * cancel button a child could tap).
  */
 class TouchLockService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var lastScreenOffAt: Long = 0L
+    private var pressCount = 0
+    private var firstPressAt: Long = 0L
+    private var lastPressAt: Long = 0L
     private var timerRunnable: Runnable? = null
+    private var delayRunnable: Runnable? = null
+    @Volatile private var delayEngaging = false
+    private var delayAttempts = 0
     private var notifRunnable: Runnable? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val prefs = Prefs(context)
-            if (!prefs.lockActive) return
+            if (!prefs.lockActive && prefs.delayLockAt <= 0L) return
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    lastScreenOffAt = System.currentTimeMillis()
-                }
-                Intent.ACTION_SCREEN_ON -> {
-                    val offAt = lastScreenOffAt
-                    lastScreenOffAt = 0L
-                    if (offAt > 0 && System.currentTimeMillis() - offAt <= DOUBLE_PRESS_WINDOW_MS) {
-                        unlockInBackground(
-                            LocaleHelper.localized(context).getString(R.string.reason_power)
-                        )
-                    } else {
+                Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> {
+                    // Every screen off/on while locked or delay-pending is
+                    // one power press (the screen is kept awake during a
+                    // lock, so it does not turn off by itself).
+                    if (registerPowerPress()) {
+                        onTriplePress(context)
+                    } else if (prefs.lockActive) {
                         // v1.2.2 user condition: on a single power press /
                         // pattern screen, touch stays off. Check the grab
                         // and re-engage it if it dropped.
@@ -67,9 +72,40 @@ class TouchLockService : Service() {
                 Intent.ACTION_USER_PRESENT -> {
                     // Even if the pattern is opened, touch stays off
                     // until the set time.
-                    watchdogCheck()
+                    if (prefs.lockActive) watchdogCheck()
                 }
             }
+        }
+    }
+
+    /** Count quick power presses; true when the third press lands in time. */
+    private fun registerPowerPress(): Boolean {
+        val now = System.currentTimeMillis()
+        if (pressCount == 0 || now - lastPressAt > PRESS_GAP_MS || now - firstPressAt > TRIPLE_WINDOW_MS) {
+            pressCount = 1
+            firstPressAt = now
+        } else {
+            pressCount++
+        }
+        lastPressAt = now
+        if (pressCount >= 3) {
+            pressCount = 0
+            firstPressAt = 0L
+            lastPressAt = 0L
+            return true
+        }
+        return false
+    }
+
+    private fun onTriplePress(context: Context) {
+        val prefs = Prefs(context)
+        if (prefs.lockActive) {
+            unlockInBackground(
+                LocaleHelper.localized(context).getString(R.string.reason_power),
+                wakeAfter = true
+            )
+        } else if (prefs.delayLockAt > 0L) {
+            cancelDelayedLock()
         }
     }
 
@@ -92,6 +128,7 @@ class TouchLockService : Service() {
         }
         registerReceiver(screenReceiver, screenFilter)
         scheduleAutoRelease()
+        scheduleDelayedLock()
         startNotificationCountdown()
         keepScreenAwake()
     }
@@ -99,6 +136,7 @@ class TouchLockService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIF_ID, buildNotification(countdownText()))
         scheduleAutoRelease()
+        scheduleDelayedLock()
         startNotificationCountdown()
         keepScreenAwake()
         return START_STICKY
@@ -107,6 +145,8 @@ class TouchLockService : Service() {
     override fun onDestroy() {
         releaseScreenAwake()
         cancelAutoRelease()
+        delayRunnable?.let { handler.removeCallbacks(it) }
+        delayRunnable = null
         notifRunnable?.let { handler.removeCallbacks(it) }
         notifRunnable = null
         try { unregisterReceiver(screenReceiver) } catch (e: IllegalArgumentException) { /* ignore */ }
@@ -139,11 +179,92 @@ class TouchLockService : Service() {
         timerRunnable = null
     }
 
+    /** v1.4.0: engage the pending delayed lock when its grace time ends. */
+    private fun scheduleDelayedLock() {
+        delayRunnable?.let { handler.removeCallbacks(it) }
+        delayRunnable = null
+        val prefs = Prefs(this)
+        if (prefs.lockActive || prefs.delayLockAt <= 0L) return
+        val delay = prefs.delayLockAt - System.currentTimeMillis()
+        if (delay <= 0L) {
+            engageDelayedLock()
+            return
+        }
+        val runnable = Runnable { engageDelayedLock() }
+        delayRunnable = runnable
+        handler.postDelayed(runnable, delay)
+    }
+
+    private fun engageDelayedLock() {
+        if (delayEngaging) return
+        val prefs = Prefs(this)
+        if (prefs.lockActive || prefs.delayLockAt <= 0L) return
+        delayEngaging = true
+        Thread {
+            try {
+                val secs = if (prefs.delayLockSeconds > 0) prefs.delayLockSeconds else prefs.timerSeconds
+                val result = TouchLockController.lock(this, secs)
+                val ctx = LocaleHelper.localized(this)
+                if (result.ok) {
+                    delayAttempts = 0
+                    prefs.lastStatusText = ctx.getString(R.string.status_delay_engaged)
+                    scheduleAutoRelease()
+                    keepScreenAwake()
+                    notifyNow(countdownText())
+                } else {
+                    // Screen off or pattern showing: retry for up to about
+                    // five minutes, then give up honestly (never fake).
+                    delayAttempts++
+                    if (delayAttempts >= 10) {
+                        delayAttempts = 0
+                        prefs.delayLockAt = 0L
+                        prefs.delayLockSeconds = 0
+                        prefs.lastStatusText = ctx.getString(R.string.status_delay_failed, result.message)
+                        notifyNow(prefs.lastStatusText)
+                        stopSelf()
+                    } else {
+                        prefs.lastStatusText = ctx.getString(R.string.status_delay_retry, result.message)
+                        notifyNow(prefs.lastStatusText)
+                        val retry = Runnable { engageDelayedLock() }
+                        delayRunnable = retry
+                        handler.postDelayed(retry, 30_000L)
+                    }
+                }
+            } finally {
+                delayEngaging = false
+            }
+        }.start()
+    }
+
+    /** Triple-press during the grace time cancels the pending delayed lock. */
+    private fun cancelDelayedLock() {
+        delayRunnable?.let { handler.removeCallbacks(it) }
+        delayRunnable = null
+        delayAttempts = 0
+        val prefs = Prefs(this)
+        prefs.delayLockAt = 0L
+        prefs.delayLockSeconds = 0
+        val ctx = LocaleHelper.localized(this)
+        prefs.lastStatusText = ctx.getString(R.string.status_delay_cancelled)
+        TouchLockController.vibrate(this)
+        notifyNow(prefs.lastStatusText)
+        if (!prefs.lockActive) stopSelf()
+    }
+
+    private fun notifyNow(text: String) {
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(NOTIF_ID, buildNotification(text))
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
     /**
      * v1.2.2 watchdog: if the lock is active and time remains but the
      * grab process has died, re-grab immediately — pattern screen, home
      * screen, any screen: physical touch stays off. Touch returns only
-     * by timer or double power press.
+     * by timer or triple power press.
      */
     @Volatile private var watchdogRunning = false
     private fun watchdogCheck() {
@@ -170,9 +291,10 @@ class TouchLockService : Service() {
         }.start()
     }
 
-    private fun unlockInBackground(reason: String) {
+    private fun unlockInBackground(reason: String, wakeAfter: Boolean = false) {
         Thread {
             val result = TouchLockController.unlock(this, reason)
+            if (wakeAfter) wakeScreen()
             val prefs = Prefs(this)
             prefs.lastStatusText = result.message
             // Refresh the notification one last time, then stop.
@@ -184,6 +306,20 @@ class TouchLockService : Service() {
             }
             stopSelf()
         }.start()
+    }
+
+    /** After a triple-press unlock the screen is off (third press); wake it. */
+    private fun wakeScreen() {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "touchlock:wake"
+            )
+            wl.setReferenceCounted(false)
+            wl.acquire(3_000L)
+        } catch (e: Exception) { /* ignore */ }
     }
 
     private fun createChannel() {
@@ -202,6 +338,14 @@ class TouchLockService : Service() {
     private fun countdownText(): String {
         val ctx = LocaleHelper.localized(this)
         val prefs = Prefs(this)
+        if (!prefs.lockActive && prefs.delayLockAt > 0L) {
+            val remainDelay = ((prefs.delayLockAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+            return ctx.getString(
+                R.string.notif_delay_countdown,
+                LocaleHelper.num(ctx, remainDelay / 60L),
+                LocaleHelper.num(ctx, remainDelay % 60L)
+            )
+        }
         if (!prefs.lockActive || prefs.lockReleaseAt <= 0L) {
             return ctx.getString(R.string.notif_watching)
         }
@@ -220,7 +364,7 @@ class TouchLockService : Service() {
         val runnable = object : Runnable {
             override fun run() {
                 val prefs = Prefs(this@TouchLockService)
-                if (!prefs.lockActive) return
+                if (!prefs.lockActive && prefs.delayLockAt <= 0L) return
                 try {
                     val nm = getSystemService(NotificationManager::class.java)
                     nm.notify(NOTIF_ID, buildNotification(countdownText()))
@@ -310,7 +454,8 @@ class TouchLockService : Service() {
     companion object {
         const val CHANNEL_ID = "touchlock_guard"
         const val NOTIF_ID = 2001
-        const val DOUBLE_PRESS_WINDOW_MS = 1500L
+        const val PRESS_GAP_MS = 1300L
+        const val TRIPLE_WINDOW_MS = 3000L
 
         fun start(context: Context) {
             val intent = Intent(context, TouchLockService::class.java)
