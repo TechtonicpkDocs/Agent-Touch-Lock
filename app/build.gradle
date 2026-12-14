@@ -11,25 +11,55 @@ android {
         applicationId "pk.techtonic.touchlock"
         minSdk 24
         targetSdk 34
-        versionCode 8
-        versionName "1.2.2"
+        versionCode 9
+        versionName "1.3.0"
     }
 
-    // v1.0.2: helper binary ko APK mein compress nahi karna — aapt bina
-    // extension wali file ko deflate kar deta hai, aur phir openFd() us par
-    // fail karta hai. Asal copy waise bhi assets.open() stream se hoti hai
-    // (compressed par bhi chalti hai); yeh defence in depth hai.
+    // v1.0.2: the helper binary must not be compressed in the APK — aapt
+    // deflates the extension-less file, and then openFd() fails on it.
+    // The actual copy uses an assets.open() stream anyway (which works
+    // compressed too); this is defence in depth.
     aaptOptions {
         noCompress "touchlock-grab"
+    }
+
+    // v1.3.0 fixed signing (standing rule): every build is signed with
+    // the same TECHTONICPK keystore so updates install over the previous
+    // version without an uninstall. CI decodes the keystore from GitHub
+    // secrets into $RUNNER_TEMP and passes its path and passwords via
+    // environment variables. The keystore itself is never committed.
+    // If any variable is missing the build FAILS here — there is no
+    // silent fallback to the ephemeral CI debug key.
+    signingConfigs {
+        fixed {
+            def ksPath = System.getenv('TECHTONICPK_KEYSTORE_PATH')
+            def ksPassword = System.getenv('TECHTONICPK_KEYSTORE_PASSWORD')
+            def ksAlias = System.getenv('TECHTONICPK_KEY_ALIAS')
+            def ksKeyPassword = System.getenv('TECHTONICPK_KEY_PASSWORD')
+            if (!ksPath || !ksPassword || !ksAlias || !ksKeyPassword) {
+                throw new GradleException(
+                    'Fixed signing environment variables are missing ' +
+                    '(TECHTONICPK_KEYSTORE_PATH / TECHTONICPK_KEYSTORE_PASSWORD / ' +
+                    'TECHTONICPK_KEY_ALIAS / TECHTONICPK_KEY_PASSWORD). ' +
+                    'Refusing to fall back to an ephemeral debug key.'
+                )
+            }
+            storeFile file(ksPath)
+            storePassword ksPassword
+            keyAlias ksAlias
+            keyPassword ksKeyPassword
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.fixed
         }
         debug {
             applicationIdSuffix ".debug"
+            signingConfig signingConfigs.fixed
         }
     }
 
@@ -52,7 +82,8 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'dev.rikka.shizuku:api:13.1.5'
-    // v1.0.1: ShizukuProvider isi artifact mein hai — bina is ke manifest
-    // mein provider declare nahi ho sakta aur binder kabhi nahi aata.
+    // v1.0.1: ShizukuProvider lives in this artifact — without it the
+    // provider cannot be declared in the manifest and the binder never
+    // arrives.
     implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

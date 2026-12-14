@@ -13,6 +13,7 @@ import android.content.Intent
  */
 class GrabReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        ShizukuRunner.init(context)
         when (intent.action) {
             ACTION_LOCK -> {
                 val prefs = Prefs(context)
@@ -23,8 +24,8 @@ class GrabReceiver : BroadcastReceiver() {
                 }.start()
             }
             ACTION_UNLOCK -> {
-                // v1.2.0 user order: unlock sirf timer ya power double
-                // press se. Broadcast unlock band hai.
+                // v1.2.0 user order: unlock only by timer or power
+                // double-press. Broadcast unlock is disabled.
                 return
             }
         }

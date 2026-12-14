@@ -48,13 +48,15 @@ object TouchLockController {
      * Find the touchscreen evdev node by parsing `getevent -p`.
      * Returns (node or null, debug info).
      */
-    fun detectTouchNode(): Pair<String?, String> {
+    fun detectTouchNode(context: Context): Pair<String?, String> {
+        ShizukuRunner.init(context)
+        val ctx = LocaleHelper.localized(context)
         val result = ShizukuRunner.runShell("getevent -p")
         if (result.code != 0) {
-            return Pair(null, "getevent nahi chala (code " + result.code + "): " + result.stderr.trim())
+            return Pair(null, ctx.getString(R.string.err_getevent_failed, LocaleHelper.num(ctx, result.code), result.stderr.trim()))
         }
         val out = result.stdout
-        if (out.isBlank()) return Pair(null, "getevent ne kuch nahi diya.")
+        if (out.isBlank()) return Pair(null, ctx.getString(R.string.err_getevent_empty))
 
         var bestPath: String? = null
         var bestScore = -1
@@ -74,7 +76,7 @@ object TouchLockController {
                 if (curCodes.contains("0039")) score += 5
                 val lower = curName.lowercase()
                 if (TOUCH_NAME_KEYWORDS.any { lower.contains(it) }) score += 10
-                candidates.append(path).append(" (").append(curName).append(", score ").append(score).append(")\n")
+                candidates.append(ctx.getString(R.string.candidate_line, path, curName, LocaleHelper.num(ctx, score)))
                 if (score > bestScore) {
                     bestScore = score
                     bestPath = path
@@ -116,9 +118,9 @@ object TouchLockController {
         finishDevice()
 
         if (bestPath == null) {
-            return Pair(null, "Touchscreen node nahi mila. Devices: " + deviceCount + ".\n" + candidates.toString())
+            return Pair(null, ctx.getString(R.string.err_node_not_found, LocaleHelper.num(ctx, deviceCount), candidates.toString()))
         }
-        return Pair(bestPath, "Devices: " + deviceCount + ". Candidates:\n" + candidates.toString())
+        return Pair(bestPath, ctx.getString(R.string.debug_devices, LocaleHelper.num(ctx, deviceCount), candidates.toString()))
     }
 
     /**
@@ -136,12 +138,14 @@ object TouchLockController {
      * additionally sets aapt noCompress for the helper as defence in depth.
      */
     fun ensureHelper(context: Context): SimpleOutcome {
-        val abi = pickAbi() ?: return SimpleOutcome(false, "Is phone ka ABI (CPU) support nahi hai: " + Build.SUPPORTED_ABIS.joinToString(","))
+        ShizukuRunner.init(context)
+        val ctx = LocaleHelper.localized(context)
+        val abi = pickAbi() ?: return SimpleOutcome(false, ctx.getString(R.string.err_abi_unsupported, Build.SUPPORTED_ABIS.joinToString(",")))
         val assetPath = "touchlock-grab/" + abi + "/touchlock-grab"
         val assetStream = try {
             context.assets.open(assetPath)
         } catch (e: Exception) {
-            return SimpleOutcome(false, "Helper asset nahi khul saka (" + assetPath + "): " + (e.message ?: ""))
+            return SimpleOutcome(false, ctx.getString(R.string.err_helper_asset_open, assetPath, e.message ?: ""))
         }
         // Count the bytes as they stream through, so the size check below
         // compares against the real asset size without needing openFd().
@@ -165,46 +169,48 @@ object TouchLockController {
         )
         try { counting.close() } catch (e: Exception) { /* ignore */ }
         if (copy.code != 0) {
-            return SimpleOutcome(false, "Helper copy nahi hua (code " + copy.code + "): " + copy.stderr.trim())
+            return SimpleOutcome(false, ctx.getString(R.string.err_helper_copy, LocaleHelper.num(ctx, copy.code), copy.stderr.trim()))
         }
         if (streamedBytes <= 0) {
-            return SimpleOutcome(false, "Helper asset khali hai (" + assetPath + ")")
+            return SimpleOutcome(false, ctx.getString(R.string.err_helper_empty, assetPath))
         }
         val sizeCheck = ShizukuRunner.runShell("stat -c %s " + HELPER_PATH + " 2>/dev/null || ls -l " + HELPER_PATH)
         val sizeText = sizeCheck.stdout.trim()
         if (!sizeText.contains(streamedBytes.toString())) {
-            return SimpleOutcome(false, "Helper size ghalat hai (expected " + streamedBytes + ", mila: " + sizeText + ")")
+            return SimpleOutcome(false, ctx.getString(R.string.err_helper_size, LocaleHelper.num(ctx, streamedBytes), sizeText))
         }
         val runCheck = ShizukuRunner.runShell(HELPER_PATH)
         if (runCheck.code != 1 || !runCheck.stderr.contains("usage:")) {
-            return SimpleOutcome(false, "Helper chalta nahi hai (code " + runCheck.code + "): " + runCheck.stderr.trim())
+            return SimpleOutcome(false, ctx.getString(R.string.err_helper_not_run, LocaleHelper.num(ctx, runCheck.code), runCheck.stderr.trim()))
         }
-        return SimpleOutcome(true, "Helper tayyar hai (" + abi + ", " + streamedBytes + " bytes)")
+        return SimpleOutcome(true, ctx.getString(R.string.helper_ready, abi, LocaleHelper.num(ctx, streamedBytes)))
     }
 
     /** Engage the lock for [seconds] (0 = hold until released). */
     fun lock(context: Context, seconds: Int): LockOutcome {
+        ShizukuRunner.init(context)
+        val ctx = LocaleHelper.localized(context)
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (km.isKeyguardLocked) {
-            return LockOutcome(false, "Lock screen/PIN khula hai, lock nahi hoga. Pehle phone unlock karein, phir LOCK dabayein. / Keyguard active: unlock the phone first.")
+            return LockOutcome(false, ctx.getString(R.string.err_keyguard))
         }
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         if (!pm.isInteractive) {
-            return LockOutcome(false, "Screen off hai — pehle screen on karein, phir Lock dabayein.")
+            return LockOutcome(false, ctx.getString(R.string.err_screen_off))
         }
         if (!ShizukuRunner.isReady()) {
-            return LockOutcome(false, "Shizuku nahi chal raha ya ijazat nahi — pehle Shizuku Start karein aur ijazat dein.")
+            return LockOutcome(false, ctx.getString(R.string.err_shizuku_not_ready))
         }
         val prefs = Prefs(context)
         if (prefs.lockActive) {
-            return LockOutcome(false, "Pehle se locked hai (PID " + prefs.lockPid + "). Pehle Unlock karein.")
+            return LockOutcome(false, ctx.getString(R.string.err_already_locked, LocaleHelper.num(ctx, prefs.lockPid)))
         }
         // Touch node: cached first, else detect.
         var touchNode = prefs.touchNode
         if (touchNode.isNullOrBlank() || ShizukuRunner.runShell("test -e " + touchNode + " && echo OK").stdout.trim() != "OK") {
-            val (detected, debug) = detectTouchNode()
+            val (detected, debug) = detectTouchNode(context)
             if (detected == null) {
-                return LockOutcome(false, "Touchscreen node nahi mila:\n" + debug)
+                return LockOutcome(false, ctx.getString(R.string.err_node_not_found_debug, debug))
             }
             touchNode = detected
             prefs.touchNode = touchNode
@@ -220,7 +226,7 @@ object TouchLockController {
         )
         val pid = start.stdout.trim().toLongOrNull()
         if (pid == null || pid <= 0) {
-            return LockOutcome(false, "Grab process start nahi hua: " + start.stdout.trim() + " " + start.stderr.trim())
+            return LockOutcome(false, ctx.getString(R.string.err_grab_start, start.stdout.trim(), start.stderr.trim()))
         }
         // Give the helper a moment to grab, then verify the status file.
         try { Thread.sleep(1500) } catch (e: InterruptedException) { /* ignore */ }
@@ -232,23 +238,24 @@ object TouchLockController {
         if (grabStatus == null || !grabStatus.startsWith("GRABBED")) {
             val log = ShizukuRunner.runShell("cat " + LOG_FILE + " 2>/dev/null").stdout.trim()
             ShizukuRunner.runShell("kill -9 " + pid + " 2>/dev/null")
-            return LockOutcome(false, "Grab nahi hua. Status: " + (grabStatus ?: "kuch nahi") + "\nLog: " + log)
+            return LockOutcome(false, ctx.getString(R.string.err_grab_failed, grabStatus ?: ctx.getString(R.string.status_none), log))
         }
         prefs.lockActive = true
         prefs.lockPid = pid
         prefs.lockNode = touchNode
         prefs.lockReleaseAt = System.currentTimeMillis() + secs * 1000L
         vibrate(context)
-        prefs.lastStatusText = "LOCKED hai — bahar ka touch band, agent ka tap chalu. Node: " + touchNode + ", PID: " + pid
+        prefs.lastStatusText = ctx.getString(R.string.status_locked_detail, touchNode, LocaleHelper.num(ctx, pid))
         TouchLockService.start(context)
-        return LockOutcome(true, "Locked. Node: " + touchNode + ", PID: " + pid + ", auto-release: " + secs + " sec", touchNode, pid)
+        return LockOutcome(true, ctx.getString(R.string.lock_success, touchNode, LocaleHelper.num(ctx, pid), LocaleHelper.num(ctx, secs)), touchNode, pid)
     }
 
     /**
-     * v1.2.2 watchdog re-grab: lock ke doran grab chute (helper mar jaye)
-     * to foran dobara grab karo, chahe pattern screen ho ya screen off.
-     * Keyguard/screen-off check yahan NAHI hai — woh sirf naye lock ke
-     * liye hai. Asal release time barqarar rehta hai, timer barhta nahi.
+     * v1.2.2 watchdog re-grab: if the grab drops during a lock (helper
+     * dies), re-grab immediately, whether the pattern screen is showing
+     * or the screen is off. There is NO keyguard/screen-off check here —
+     * that is only for a new lock. The original release time is kept;
+     * the timer never grows.
      */
     fun relockForWatchdog(context: Context): Boolean {
         val prefs = Prefs(context)
@@ -278,16 +285,18 @@ object TouchLockController {
             return false
         }
         prefs.lockPid = pid
-        prefs.lastStatusText = "LOCKED hai — grab dobara lag gaya (watchdog), touch band hai."
+        prefs.lastStatusText = LocaleHelper.localized(context).getString(R.string.status_watchdog_relocked)
         return true
     }
 
     /** Release the lock (SIGTERM, then SIGKILL if needed). */
     fun unlock(context: Context, reason: String): SimpleOutcome {
+        ShizukuRunner.init(context)
+        val ctx = LocaleHelper.localized(context)
         val prefs = Prefs(context)
         val pid = prefs.lockPid
         if (!prefs.lockActive && pid <= 0) {
-            return SimpleOutcome(true, "Pehle se unlocked hai.")
+            return SimpleOutcome(true, ctx.getString(R.string.already_unlocked))
         }
         var released = false
         var detail = ""
@@ -297,33 +306,33 @@ object TouchLockController {
             val status = readStatusFile()
             if (status != null && status.startsWith("RELEASED")) {
                 released = true
-                detail = "status: RELEASED"
+                detail = ctx.getString(R.string.detail_released)
             } else if (!isProcessAlive(pid)) {
-                // Process gone = kernel ne grab khud release kar di (fd band).
+                // Process gone = the kernel released the grab itself (fd closed).
                 released = true
-                detail = "process band ho gaya (grab kernel ne release kar di)"
+                detail = ctx.getString(R.string.detail_process_gone)
             } else {
                 ShizukuRunner.runShell("kill -9 " + pid + " 2>/dev/null")
                 try { Thread.sleep(500) } catch (e: InterruptedException) { /* ignore */ }
                 if (!isProcessAlive(pid)) {
                     released = true
-                    detail = "process ko force band kiya (grab release)"
+                    detail = ctx.getString(R.string.detail_force_killed)
                 } else {
-                    detail = "process abhi bhi chal raha hai (PID " + pid + ")"
+                    detail = ctx.getString(R.string.detail_still_running, LocaleHelper.num(ctx, pid))
                 }
             }
         } else {
             released = true
-            detail = "koi grab process nahi tha"
+            detail = ctx.getString(R.string.detail_no_process)
         }
         prefs.lockActive = false
         prefs.lockPid = 0L
         prefs.lockNode = ""
         prefs.lockReleaseAt = 0L
         prefs.lastStatusText = if (released) {
-            "Unlocked hai (" + reason + "). Touch wapas normal hai."
+            ctx.getString(R.string.status_unlocked_reason, reason)
         } else {
-            "Unlock NAHI hua (" + reason + "): " + detail + " — dobara Unlock dabayein."
+            ctx.getString(R.string.status_unlock_failed, reason, detail)
         }
         try {
             context.stopService(android.content.Intent(context, TouchLockService::class.java))

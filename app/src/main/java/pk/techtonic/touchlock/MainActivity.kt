@@ -1,6 +1,7 @@
 package pk.techtonic.touchlock
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -17,7 +18,10 @@ import androidx.appcompat.app.AppCompatActivity
 import rikka.shizuku.Shizuku
 
 /**
- * Agent Touch Lock v1.1.0 FINAL — GPT dev prompt + Gemini UI prompt (navy/teal, big status circle). Grab mechanism unchanged from proven v1.0.3.
+ * Agent Touch Lock — GPT dev prompt + Gemini UI prompt (navy/teal, big
+ * status circle). Grab mechanism unchanged from proven v1.0.3.
+ * v1.3.0: professional English/Urdu language system (LocaleHelper) and
+ * fixed signing; the tested lock mechanism is untouched.
  *
  * v1.0.3 fix: helper opens the touchscreen node O_RDONLY, not O_RDWR.
  * Shell (uid 2000, via Shizuku) may only READ input devices (SELinux),
@@ -26,10 +30,10 @@ import rikka.shizuku.Shizuku
  * via Shizuku (TouchLockController.lock -> ShizukuRunner.runShell) —
  * it never ran as the app user; the open mode was the only defect.
  *
- * v1.0.1 fix: ShizukuProvider + API_V23 permission (pehle manifest mein
- * nahi thay, is liye binder kabhi nahi aata tha aur app "BAND hai"
- * dikhati thi). Ab app sirf Shizuku ko dekhti hai — server aur ijazat
- * hi kaafi hain.
+ * v1.0.1 fix: ShizukuProvider + API_V23 permission (they were missing
+ * from the manifest, so the binder never arrived and the app showed
+ * Shizuku as off). The app now only checks Shizuku — server plus
+ * permission is enough.
  *
  * Test Grab 60s: locks the touch for 60 seconds and auto-fires an injected
  * tap at the counter every 10 seconds. While locked, a physical tap must do
@@ -66,15 +70,15 @@ class MainActivity : AppCompatActivity() {
             if (requestCode == REQ_SHIZUKU) {
                 refreshStatus()
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    Toast.makeText(this, "Shizuku ki ijazat mil gayi", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.toast_shizuku_granted, Toast.LENGTH_SHORT).show()
                     detectNodeInBackground()
                 } else {
-                    Toast.makeText(this, "Shizuku ki ijazat nahi mili", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, R.string.toast_shizuku_denied, Toast.LENGTH_LONG).show()
                 }
             }
         }
 
-    /** Binder milte hi status refresh + node detect (sticky: pehle se mila hua binder bhi foran fire karta hai). */
+    /** On binder arrival: refresh status + detect node (sticky: an already-received binder fires at once). */
     private val shizukuBinderListener =
         Shizuku.OnBinderReceivedListener {
             runOnUiThread {
@@ -88,10 +92,23 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { refreshStatus() }
         }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        ShizukuRunner.init(this)
+        syncStatusLanguage()
+        setupLanguageToggle()
+        if (LocaleHelper.isUrdu(this)) {
+            LocaleHelper.applyNastaleeq(this, window.decorView)
+        } else {
+            // The Urdu chip always renders in Nastaleeq, also in English mode.
+            LocaleHelper.applyNastaleeqTo(this, findViewById(R.id.lang_urdu_button))
+        }
 
         statusText = findViewById(R.id.status_text)
         shizukuText = findViewById(R.id.shizuku_text)
@@ -105,10 +122,12 @@ class MainActivity : AppCompatActivity() {
         countdownText = findViewById(R.id.countdown_text)
         bannerText.setOnClickListener { ensureShizuku() }
 
+        testCounterText.text = getString(R.string.test_taps, LocaleHelper.num(this, 0))
         testCounterText.setOnClickListener {
             if (testRunning) {
                 testHits++
-                testCounterText.text = "Test taps: " + testHits
+                testCounterText.text =
+                    getString(R.string.test_taps, LocaleHelper.num(this, testHits))
             }
         }
 
@@ -161,11 +180,15 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.manual_set_button).setOnClickListener {
             val mins = manualInput.text.toString().trim().toIntOrNull()
             if (mins == null || mins < 1 || mins > 45) {
-                manualStatus.text = "Ghalat number: 1 se 45 minute ke darmiyan likhein. / Enter 1 to 45 minutes."
+                manualStatus.text = getString(R.string.manual_error)
             } else {
                 prefs.timerSeconds = mins * 60
                 showTimer(mins * 60)
-                manualStatus.text = "Timer set: " + mins + " min (" + (mins * 60) + " sec). LOCK dabane par yahi chalega."
+                manualStatus.text = getString(
+                    R.string.manual_set_status,
+                    LocaleHelper.num(this, mins),
+                    LocaleHelper.num(this, mins * 60)
+                )
                 log(manualStatus.text.toString())
             }
         }
@@ -174,8 +197,8 @@ class MainActivity : AppCompatActivity() {
         vibrateSwitch.isChecked = prefs.vibrate
         vibrateSwitch.setOnCheckedChangeListener { _, checked -> prefs.vibrate = checked }
 
-        // v1.2.2: user khud chun sakta hai LOCK AND HIDE ke baad konsi app
-        // samne aye (Playit cartoon wala asal use case). Auto = video wali app.
+        // v1.2.2: the user chooses which app comes forward after Lock
+        // and Hide (the Playit cartoon use case). Auto = the video app.
         val targetGroup: RadioGroup = findViewById(R.id.target_group)
         val targetGroup2: RadioGroup = findViewById(R.id.target_group2)
         var syncingTarget = false
@@ -202,7 +225,13 @@ class MainActivity : AppCompatActivity() {
                 else -> ""
             }
             showTarget(prefs.hideTargetPackage)
-            log("LOCK AND HIDE target: " + if (prefs.hideTargetPackage.isEmpty()) "Auto (video wali app)" else prefs.hideTargetPackage)
+            log(
+                getString(
+                    R.string.log_target,
+                    if (prefs.hideTargetPackage.isEmpty()) getString(R.string.target_auto)
+                    else prefs.hideTargetPackage
+                )
+            )
         }
         targetGroup.setOnCheckedChangeListener(targetListener)
         targetGroup2.setOnCheckedChangeListener(targetListener)
@@ -214,7 +243,7 @@ class MainActivity : AppCompatActivity() {
         lockHideButton.setOnClickListener { doLock(hideAfterLock = true) }
 
         val unlockButton: Button = findViewById(R.id.unlock_button)
-        unlockButton.setOnClickListener { doUnlock("button") }
+        unlockButton.setOnClickListener { doUnlock(getString(R.string.reason_button)) }
 
         val testButton: Button = findViewById(R.id.test_button)
         testButton.setOnClickListener { doTest60() }
@@ -224,7 +253,10 @@ class MainActivity : AppCompatActivity() {
         Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
         askNotificationPermission()
         checkCameraGesture()
-        nodeText.text = "Touchscreen node: " + (prefs.touchNode ?: "abhi detect nahi hua")
+        nodeText.text = getString(
+            R.string.node_label,
+            prefs.touchNode ?: getString(R.string.node_not_detected)
+        )
         statusText.text = prefs.lastStatusText
         refreshStatus()
         if (ShizukuRunner.isReady()) detectNodeInBackground()
@@ -248,6 +280,75 @@ class MainActivity : AppCompatActivity() {
         statusText.text = prefs.lastStatusText
     }
 
+    /**
+     * v1.3.0: if the stored status/test texts were written in another
+     * language (language switch, or an update from a pre-v1.3.0 build),
+     * replace them with a fresh status in the current language so no
+     * stale-language text is ever shown.
+     */
+    private fun syncStatusLanguage() {
+        if (prefs.statusLanguage == prefs.language) return
+        prefs.lastStatusText = getString(
+            if (prefs.lockActive) R.string.status_locked_generic
+            else R.string.status_unlocked
+        )
+        prefs.lastTestText = ""
+        prefs.statusLanguage = prefs.language
+    }
+
+    /** v1.3.0: top language toggle (English | Urdu), choice persisted in Prefs. */
+    private fun setupLanguageToggle() {
+        val englishButton: Button = findViewById(R.id.lang_english_button)
+        val urduButton: Button = findViewById(R.id.lang_urdu_button)
+        val urdu = LocaleHelper.isUrdu(this)
+        englishButton.setBackgroundResource(
+            if (urdu) R.drawable.lang_chip_unselected else R.drawable.lang_chip_selected
+        )
+        englishButton.setTextColor(getColor(if (urdu) R.color.text else R.color.bg))
+        urduButton.setBackgroundResource(
+            if (urdu) R.drawable.lang_chip_selected else R.drawable.lang_chip_unselected
+        )
+        urduButton.setTextColor(getColor(if (urdu) R.color.bg else R.color.text))
+        englishButton.setOnClickListener { switchLanguage(LocaleHelper.LANG_EN) }
+        urduButton.setOnClickListener { switchLanguage(LocaleHelper.LANG_UR) }
+    }
+
+    /**
+     * Switch the UI language and recreate only this activity. The lock,
+     * its timer and the foreground service are not touched, so switching
+     * while a lock is active is safe: the grab helper and the service
+     * keep running with the original release time, and the notification
+     * picks up the new language on its next refresh. Switching during
+     * the 60-second test is refused so the test loop is not disturbed.
+     */
+    private fun switchLanguage(lang: String) {
+        if (lang == prefs.language) return
+        if (testRunning) {
+            Toast.makeText(this, R.string.toast_language_test_blocked, Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.language = lang
+        val newContext = LocaleHelper.localizedFor(this, lang)
+        prefs.lastStatusText = newContext.getString(
+            if (prefs.lockActive) R.string.status_locked_generic
+            else R.string.status_unlocked
+        )
+        prefs.lastTestText = ""
+        prefs.statusLanguage = lang
+        recreate()
+    }
+
+    /** Show a dialog, applying Nastaleeq to its text in Urdu mode. */
+    private fun showLocalizedDialog(builder: AlertDialog.Builder) {
+        val dialog = builder.create()
+        if (LocaleHelper.isUrdu(this)) {
+            dialog.setOnShowListener {
+                dialog.window?.decorView?.let { LocaleHelper.applyNastaleeq(this, it) }
+            }
+        }
+        dialog.show()
+    }
+
     private fun askNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -264,20 +365,20 @@ class MainActivity : AppCompatActivity() {
             val alive = prefs.lockPid > 0 && TouchLockController.isProcessAlive(prefs.lockPid)
             runOnUiThread {
                 if (status != null && status.startsWith("GRABBED") && alive) {
-                    log("Lock abhi bhi engaged hai (PID " + prefs.lockPid + "). Unlock dabayein ya timer ka intezar karein.")
+                    log(getString(R.string.log_lock_still_engaged, LocaleHelper.num(this, prefs.lockPid)))
                     TouchLockService.start(this)
                 } else {
                     prefs.lockActive = false
                     prefs.lockPid = 0L
-                    prefs.lastStatusText = "Pehla lock khatam ho chuka tha (app band ho gayi thi). Ab unlocked hai."
+                    prefs.lastStatusText = getString(R.string.status_previous_lock_ended)
                     statusText.text = prefs.lastStatusText
-                    log("Purana lock ab nahi hai — state saaf kar di.")
+                    log(getString(R.string.log_old_lock_cleared))
                 }
             }
         }.start()
     }
 
-    /** v1.2.0 crash safety: lock nahi hai lekin purani screen timeout save hai to wapas lagao. */
+    /** v1.2.0 crash safety: no lock, but an old screen timeout is saved — restore it. */
     private fun restoreScreenTimeoutIfNeeded() {
         if (prefs.lockActive) return
         val saved = prefs.savedScreenTimeout
@@ -288,7 +389,7 @@ class MainActivity : AppCompatActivity() {
                 ShizukuRunner.runShell("settings put system screen_off_timeout " + saved)
             } catch (e: Exception) { /* ignore */ }
         }.start()
-        log("Screen timeout purani value par wapas laga di (" + saved + " ms).")
+        log(getString(R.string.log_screen_timeout_restored, LocaleHelper.num(this, saved)))
     }
 
     private fun startPeriodicRefresh() {
@@ -304,39 +405,43 @@ class MainActivity : AppCompatActivity() {
 
     private fun ensureShizuku() {
         if (!ShizukuRunner.isBinderAlive()) {
-            AlertDialog.Builder(this)
-                .setTitle("Shizuku nahi chal raha")
-                .setMessage("Pehle kirizuku app khol kar Start karein, phir dobara koshish karein.")
-                .setPositiveButton("Theek hai", null)
-                .show()
+            showLocalizedDialog(
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.dialog_shizuku_title)
+                    .setMessage(R.string.dialog_shizuku_message)
+                    .setPositiveButton(R.string.ok_button, null)
+            )
             return
         }
         if (!ShizukuRunner.hasPermission()) {
             ShizukuRunner.requestPermission(REQ_SHIZUKU)
         } else {
-            Toast.makeText(this, "Shizuku tayyar hai", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.toast_shizuku_ready, Toast.LENGTH_SHORT).show()
             detectNodeInBackground()
         }
     }
 
-    /** Touchscreen node dikhayein — Shizuku tayyar hote hi (background thread; UI thread par shell nahi chalta). */
+    /** Show the touchscreen node as soon as Shizuku is ready (background thread; no shell on the UI thread). */
     private fun detectNodeInBackground() {
         if (nodeDetectRunning) return
         if (!prefs.touchNode.isNullOrBlank()) {
-            nodeText.text = "Touchscreen node: " + prefs.touchNode
+            nodeText.text = getString(R.string.node_label, prefs.touchNode.orEmpty())
             return
         }
         nodeDetectRunning = true
-        nodeText.text = "Touchscreen node: detect ho raha hai..."
+        nodeText.text = getString(R.string.node_label, getString(R.string.node_detecting))
         Thread {
-            val (detected, _) = TouchLockController.detectTouchNode()
+            val (detected, _) = TouchLockController.detectTouchNode(this)
             runOnUiThread {
                 nodeDetectRunning = false
                 if (detected != null) {
                     prefs.touchNode = detected
-                    nodeText.text = "Touchscreen node: " + detected
+                    nodeText.text = getString(R.string.node_label, detected)
                 } else {
-                    nodeText.text = "Touchscreen node: abhi detect nahi hua"
+                    nodeText.text = getString(
+                        R.string.node_label,
+                        getString(R.string.node_not_detected)
+                    )
                 }
             }
         }.start()
@@ -345,20 +450,28 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStatus() {
         val alive = ShizukuRunner.isBinderAlive()
         val granted = ShizukuRunner.hasPermission()
-        shizukuText.text = when {
-            !alive -> "[X] Shizuku: BAND hai — pehle Shizuku Start karein"
-            !granted -> "[!] Shizuku: chal raha hai — ijazat dein"
-            else -> "[OK] Shizuku: TAYYAR hai"
-        }
+        shizukuText.text = getString(
+            when {
+                !alive -> R.string.shizuku_status_off
+                !granted -> R.string.shizuku_status_no_permission
+                else -> R.string.shizuku_status_ready
+            }
+        )
         bannerText.visibility = if (alive && granted) android.view.View.GONE else android.view.View.VISIBLE
         if (prefs.lockActive) {
             circleText.setBackgroundResource(R.drawable.circle_locked)
-            circleText.text = "LOCKED"
+            circleText.text = getString(R.string.circle_locked)
             val remain = ((prefs.lockReleaseAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
-            countdownText.text = if (prefs.lockReleaseAt > 0) "Auto-unlock: " + remain + " sec baqi" else ""
+            countdownText.text = if (prefs.lockReleaseAt > 0) {
+                getString(R.string.countdown, LocaleHelper.num(this, remain))
+            } else {
+                ""
+            }
         } else {
             circleText.setBackgroundResource(if (alive && granted) R.drawable.circle_ready else R.drawable.circle_error)
-            circleText.text = if (alive && granted) "READY" else "SETUP"
+            circleText.text = getString(
+                if (alive && granted) R.string.circle_ready else R.string.circle_setup
+            )
             countdownText.text = ""
         }
     }
@@ -369,22 +482,25 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             null
         }
-        cameraText.text = when (value) {
-            "1" -> "Camera shortcut: OFF hai — double-press power safe hai (camera nahi khulay ga)."
-            "0" -> "Camera shortcut: ON hai — double-press power se camera bhi khul sakta hai. Unlock ke liye volume key istemal karein."
-            else -> "Camera shortcut: pata nahi chal saka — double-press power se camera khul sakta hai."
-        }
+        cameraText.text = getString(
+            when (value) {
+                "1" -> R.string.camera_off
+                "0" -> R.string.camera_on
+                else -> R.string.camera_unknown
+            }
+        )
     }
 
     private fun doLock(hideAfterLock: Boolean) {
         if (testRunning) {
-            Toast.makeText(this, "Test chal raha hai — pehle usay khatam honay dein", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.toast_test_running, Toast.LENGTH_LONG).show()
             return
         }
-        // v1.2.0 Lock and Hide: agar lock pehle se laga hai to dobara grab
-        // nahi karna — sirf screen peeche bhej do, lock aur timer waisa hi.
+        // v1.2.0 Lock and Hide: if the lock is already engaged, do not
+        // grab again — only send this screen to the background; the lock
+        // and timer stay as they are.
         if (hideAfterLock && prefs.lockActive) {
-            log("Lock pehle se laga hai — pehle wali app maloom kar ke screen hide kar raha hoon.")
+            log(getString(R.string.log_lock_already_hide))
             Thread {
                 val previous = detectPreviousAppPackage()
                 runOnUiThread { hideToPreviousApp(previous) }
@@ -392,19 +508,19 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val secs = prefs.timerSeconds
-        log("Lock kar raha hoon (" + secs + " sec timer)...")
+        log(getString(R.string.log_locking, LocaleHelper.num(this, secs)))
         Thread {
-            // v1.2.1 fix: lock lagne se PEHLE previous app maloom karo.
-            // Sirf moveTaskToBack par bharosa karne se task stack mein
-            // peeche wali app (maslan WhatsApp) samne aa jati thi, video
-            // wali app nahi. Ab pehle woh app save hoti hai, GRABBED
-            // confirm honay ke baad usi ko samne laya jata hai.
+            // v1.2.1 fix: determine the previous app BEFORE locking.
+            // Relying only on moveTaskToBack brought the app behind in
+            // the task stack (for example WhatsApp) forward, not the
+            // video app. Now that app is saved first and brought forward
+            // after GRABBED is confirmed.
             val previous = if (hideAfterLock) detectPreviousAppPackage() else null
             if (hideAfterLock) {
                 runOnUiThread {
                     log(
-                        if (previous != null) "Wapas lane wali app: " + previous
-                        else "Previous app maloom nahi ho saki — moveTaskToBack fallback chalega."
+                        if (previous != null) getString(R.string.log_return_app, previous)
+                        else getString(R.string.log_previous_unknown_fallback)
                     )
                 }
             }
@@ -412,20 +528,21 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 log(result.message)
                 statusText.text = prefs.lastStatusText
-                nodeText.text = "Touchscreen node: " + (prefs.touchNode ?: "—")
+                nodeText.text = getString(R.string.node_label, prefs.touchNode ?: "—")
                 if (!result.ok) {
-                    // Lock confirm nahi hua — hide bilkul nahi karna.
-                    AlertDialog.Builder(this)
-                        .setTitle("Lock nahi hua")
-                        .setMessage(result.message)
-                        .setPositiveButton("Theek hai", null)
-                        .show()
+                    // Lock not confirmed — do not hide at all.
+                    showLocalizedDialog(
+                        AlertDialog.Builder(this)
+                            .setTitle(R.string.dialog_lock_failed_title)
+                            .setMessage(result.message)
+                            .setPositiveButton(R.string.ok_button, null)
+                    )
                 } else if (hideAfterLock) {
-                    // GRABBED confirm honay ke BAAD hi hide: pehle wali app
-                    // (maslan YouTube) samne aati hai, touch band rehta hai,
-                    // foreground service + notification + auto-release chalte
-                    // rehte hain. finish() istemal nahi hota.
-                    log("Lock confirm ho gaya — screen hide kar raha hoon, pehle wali app samne aaye gi.")
+                    // Hide only AFTER GRABBED is confirmed: the previous
+                    // app (for example YouTube) comes forward, touch stays
+                    // off, and the foreground service, notification and
+                    // auto-release keep running. finish() is not used.
+                    log(getString(R.string.log_lock_confirmed_hide))
                     hideToPreviousApp(previous)
                 }
             }
@@ -433,18 +550,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * v1.2.1: lock se pehle woh app maloom karo jis par wapas jana hai.
-     * Tarjeeh: (1) jis app mein media chal raha hai (video wali app,
-     * maslan YouTube — yahi asal maqsad hai), (2) recents mein touchlock
-     * ke baad sab se recent task, (3) resumed activities ki tartib.
-     * Apni app, launcher aur system UI previous app nahi samjhe jate.
-     * Background thread par chalana hai (shell call hai).
+     * v1.2.1: before locking, determine the app to return to. Priority:
+     * (1) the app with playing media (the video app, for example
+     * YouTube — the real goal), (2) the most recent task in recents
+     * after this app, (3) resumed-activity order. This app, the launcher
+     * and system UI never count as the previous app. Must run on a
+     * background thread (shell call).
      */
     private fun detectPreviousAppPackage(): String? {
-        // v1.2.2: user ne app chuni hai to andaza khatam, wahi samne aye gi.
+        // v1.2.2: if the user chose an app, no guessing — that one comes forward.
         val chosen = prefs.hideTargetPackage
         if (chosen.isNotBlank()) {
-            runOnUiThread { log("Target app user ki chuni hui hai: " + chosen) }
+            runOnUiThread { log(getString(R.string.log_target_user_chosen, chosen)) }
             return chosen
         }
         if (!ShizukuRunner.isReady()) return null
@@ -458,18 +575,18 @@ class MainActivity : AppCompatActivity() {
                 .addCategory(android.content.Intent.CATEGORY_HOME)
             val resolved = packageManager.resolveActivity(home, 0)
             resolved?.activityInfo?.packageName?.let { skip.add(it) }
-        } catch (e: Exception) { /* launcher maloom na ho to bhi aage barho */ }
+        } catch (e: Exception) { /* continue even if the launcher is unknown */ }
 
         fun valid(pkg: String?): Boolean =
             !pkg.isNullOrBlank() && pkg.contains('.') && !skip.contains(pkg)
 
         try {
-            // 1) Chalti hui media wali app (state=3 matlab playing).
+            // 1) App with playing media (state=3 means playing).
             val media = ShizukuRunner.runShell("dumpsys media_session")
             var currentPkg: String? = null
-            // v1.2.2 BUG FIX: dumpsys media_session mein "package=" hota hai,
-            // "pkg=" nahi. v1.2.1 ka regex kabhi match nahi hua, is liye
-            // video wali app mili hi nahi aur recents se WhatsApp aa gaya.
+            // v1.2.2 BUG FIX: dumpsys media_session contains "package=",
+            // not "pkg=". The v1.2.1 regex never matched, so the video
+            // app was never found and WhatsApp came from recents.
             val token = Regex("""(?:package|pkg)=([a-zA-Z0-9_.]+)|state=PlaybackState \{state=(\d+)""")
             for (m in token.findAll(media.stdout)) {
                 val pkg = m.groups[1]?.value
@@ -480,10 +597,10 @@ class MainActivity : AppCompatActivity() {
                     return currentPkg
                 }
             }
-        } catch (e: Exception) { /* recents par gir jao */ }
+        } catch (e: Exception) { /* fall through to recents */ }
 
         try {
-            // 2) Recents: sab se recent task pehle aata hai.
+            // 2) Recents: the most recent task comes first.
             val recents = ShizukuRunner.runShell("dumpsys activity recents")
             val affinity = Regex("""\bA=([a-zA-Z0-9_.]+)""")
             val component = Regex("""cmp=([a-zA-Z0-9_.]+)/""")
@@ -493,10 +610,10 @@ class MainActivity : AppCompatActivity() {
                     ?: component.find(line)?.groups?.get(1)?.value
                 if (valid(pkg)) return pkg
             }
-        } catch (e: Exception) { /* activities par gir jao */ }
+        } catch (e: Exception) { /* fall through to activities */ }
 
         try {
-            // 3) Resumed activities ki tartib.
+            // 3) Resumed-activity order.
             val acts = ShizukuRunner.runShell(
                 "dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'"
             )
@@ -511,52 +628,65 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * v1.2.1: GRABBED confirm honay ke baad previous app ko shell se
-     * samne lao (monkey launcher intent maujooda task ko front par lata
-     * hai), phir apni task peeche karo. Previous app maloom na ho to
-     * purana moveTaskToBack fallback hai aur wajah log mein likhi jati
-     * hai. Hide fail ho jaye to bhi lock, service aur auto-release
-     * mehfooz rehte hain.
+     * v1.2.1: after GRABBED is confirmed, bring the previous app forward
+     * via shell (the monkey launcher intent brings its existing task to
+     * the front), then move our own task back. If the previous app is
+     * unknown, the old moveTaskToBack fallback runs and the reason is
+     * written to the log. Even if hiding fails, the lock, service and
+     * auto-release stay safe.
      */
     private fun hideToPreviousApp(previous: String?) {
         if (previous == null) {
-            log("Previous app maloom nahi — moveTaskToBack fallback istemal ho raha hai.")
+            log(getString(R.string.log_hide_fallback))
             moveOwnTaskToBack()
             return
         }
         Thread {
-            // v1.2.2: previous app samne lao, intezar karo, foreground
-            // verify karo, na aye to dobara koshish. moveTaskToBack sirf
-            // tab jab apni app abhi bhi samne ho, warna woh peeche wali
-            // (WhatsApp) ko samne la sakta hai — yahi v1.2.1 ki race thi.
+            // v1.2.2: bring the previous app forward, wait, verify the
+            // foreground, retry if it did not come. moveTaskToBack only
+            // when our own app is still in front; otherwise it could
+            // bring the app behind (WhatsApp) forward — the v1.2.1 race.
             var foreground: String? = null
             for (attempt in 1..3) {
                 try {
                     ShizukuRunner.runShell(
                         "monkey -p " + previous + " -c android.intent.category.LAUNCHER 1"
                     )
-                } catch (e: Exception) { /* verify par gir jao */ }
+                } catch (e: Exception) { /* fall through to verify */ }
                 try { Thread.sleep(1200L) } catch (e: Exception) { }
                 foreground = currentForegroundPackage()
                 if (foreground == previous) break
                 val fg = foreground
                 runOnUiThread {
-                    log("Koshish " + attempt + ": samne " + (fg ?: "maloom nahi") + " hai, " + previous + " nahi — dobara.")
+                    log(
+                        getString(
+                            R.string.log_hide_attempt,
+                            LocaleHelper.num(this, attempt),
+                            fg ?: getString(R.string.foreground_unknown),
+                            previous
+                        )
+                    )
                 }
             }
             val fgFinal = foreground
             runOnUiThread {
                 if (fgFinal == previous) {
-                    log("Previous app samne aa gayi aur verify ho gayi: " + previous)
+                    log(getString(R.string.log_previous_verified, previous))
                 } else {
-                    log("Previous app (" + previous + ") samne verify nahi hui, samne hai: " + (fgFinal ?: "maloom nahi"))
+                    log(
+                        getString(
+                            R.string.log_previous_not_verified,
+                            previous,
+                            fgFinal ?: getString(R.string.foreground_unknown)
+                        )
+                    )
                     if (fgFinal == packageName) moveOwnTaskToBack()
                 }
             }
         }.start()
     }
 
-    /** Shell se abhi samne wali (resumed) app ka package. Background thread. */
+    /** Package of the app currently in front (resumed), via shell. Background thread. */
     private fun currentForegroundPackage(): String? {
         return try {
             val acts = ShizukuRunner.runShell(
@@ -576,21 +706,17 @@ class MainActivity : AppCompatActivity() {
             false
         }
         if (!moved) {
-            log("Screen hide nahi ho saki — lock phir bhi laga hai, timer par khud khul jaye ga.")
-            Toast.makeText(
-                this,
-                "Lock lag gaya hai lekin screen hide nahi hui. Timer par touch khud khul jaye ga.",
-                Toast.LENGTH_LONG
-            ).show()
+            log(getString(R.string.log_hide_failed))
+            Toast.makeText(this, R.string.toast_hide_failed, Toast.LENGTH_LONG).show()
         }
     }
 
     private fun doUnlock(reason: String) {
-        // v1.2.0 user order: touch sirf timer ya power double press se
-        // wapas chale ga. Manual unlock button lock ke doran kaam nahi kare ga.
+        // v1.2.0 user order: touch returns only by timer or power
+        // double-press. The manual unlock button does nothing while locked.
         if (prefs.lockActive) {
-            Toast.makeText(this, "Unlock sirf timer khatam honay par ya power button double press se hoga.", Toast.LENGTH_LONG).show()
-            log("Manual unlock roka gaya — sirf timer ya double power.")
+            Toast.makeText(this, R.string.toast_manual_unlock_blocked, Toast.LENGTH_LONG).show()
+            log(getString(R.string.log_manual_unlock_blocked))
             return
         }
         Thread {
@@ -599,11 +725,12 @@ class MainActivity : AppCompatActivity() {
                 log(result.message)
                 statusText.text = prefs.lastStatusText
                 if (!result.ok) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Unlock nahi hua")
-                        .setMessage(result.message)
-                        .setPositiveButton("Theek hai", null)
-                        .show()
+                    showLocalizedDialog(
+                        AlertDialog.Builder(this)
+                            .setTitle(R.string.dialog_unlock_failed_title)
+                            .setMessage(result.message)
+                            .setPositiveButton(R.string.ok_button, null)
+                    )
                 }
             }
         }.start()
@@ -611,7 +738,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun doTest60() {
         if (testRunning) {
-            Toast.makeText(this, "Test pehle se chal raha hai", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.toast_test_already, Toast.LENGTH_SHORT).show()
             return
         }
         if (!ShizukuRunner.isReady()) {
@@ -620,25 +747,26 @@ class MainActivity : AppCompatActivity() {
         }
         testHits = 0
         testAttempts = 0
-        testCounterText.text = "Test taps: 0"
-        testStatusText.text = "Test shuru ho raha hai (60 sec)..."
-        log("Test Grab 60s shuru...")
+        testCounterText.text = getString(R.string.test_taps, LocaleHelper.num(this, 0))
+        testStatusText.text = getString(R.string.test_starting)
+        log(getString(R.string.log_test_started))
         Thread {
             val result = TouchLockController.lock(this, 60)
             runOnUiThread {
                 if (!result.ok) {
-                    log("Test lock nahi hua: " + result.message)
-                    testStatusText.text = "Test nahi chala: " + result.message
-                    AlertDialog.Builder(this)
-                        .setTitle("Test lock nahi hua")
-                        .setMessage(result.message)
-                        .setPositiveButton("Theek hai", null)
-                        .show()
+                    log(getString(R.string.log_test_lock_failed, result.message))
+                    testStatusText.text = getString(R.string.test_not_run, result.message)
+                    showLocalizedDialog(
+                        AlertDialog.Builder(this)
+                            .setTitle(R.string.dialog_test_lock_failed_title)
+                            .setMessage(result.message)
+                            .setPositiveButton(R.string.ok_button, null)
+                    )
                     return@runOnUiThread
                 }
                 testRunning = true
-                testStatusText.text = "TEST CHAL RAHA HAI — screen ko haath se chhoo kar dekhein, kuch nahi hona chahiye. Counter khud barhega (agent ke tap se)."
-                log("Test lock ho gaya (" + result.node + "). Ab har 10 sec mein agent ka tap aaye ga.")
+                testStatusText.text = getString(R.string.test_running_status)
+                log(getString(R.string.log_test_locked, result.node))
                 startTestLoop()
             }
         }.start()
@@ -651,7 +779,7 @@ class MainActivity : AppCompatActivity() {
             override fun run() {
                 if (!testRunning) return
                 if (count >= 6) {
-                    finishTest("60 sec pooray ho gaye")
+                    finishTest(getString(R.string.test_completed_reason))
                     return
                 }
                 count++
@@ -680,14 +808,18 @@ class MainActivity : AppCompatActivity() {
         testRunning = false
         stopTestLoop()
         Thread {
-            val unlock = TouchLockController.unlock(this, "test khatam (" + how + ")")
+            val unlock = TouchLockController.unlock(
+                this,
+                getString(R.string.reason_test, how)
+            )
             runOnUiThread {
-                val summary = "TEST KHATAM (" + how + ").\n" +
-                    "Agent ke taps: " + testAttempts + ", counter: " + testHits + ".\n" +
-                    "Agar counter barha to agent ka tap kaam karta hai (grab sirf bahar ka touch rokta hai).\n" +
-                    "Agar aap ne haath se chhooa aur counter nahi barha to grab kaam karta hai.\n" +
-                    "Agar counter nahi barha to injected tap bhi ruk gaya — mechanism is phone par kaam nahi karta.\n" +
+                val summary = getString(
+                    R.string.test_summary,
+                    how,
+                    LocaleHelper.num(this, testAttempts),
+                    LocaleHelper.num(this, testHits),
                     unlock.message
+                )
                 prefs.lastTestText = summary
                 testStatusText.text = summary
                 log(summary)

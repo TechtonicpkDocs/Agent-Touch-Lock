@@ -68,7 +68,30 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      # v1.3.0 fixed signing: decode the TECHTONICPK keystore from
+      # GitHub secrets into $RUNNER_TEMP (never committed to the repo)
+      # and pass path/passwords to Gradle via environment variables.
+      # app/build.gradle fails the build if any variable is missing —
+      # no silent fallback to the ephemeral CI debug key, so updates
+      # always install over the previous version.
+      - name: Decode fixed signing keystore
+        env:
+          TECHTONICPK_KEYSTORE_BASE64: ${{ secrets.TECHTONICPK_KEYSTORE_BASE64 }}
+        run: |
+          set -e
+          if [ -z "$TECHTONICPK_KEYSTORE_BASE64" ]; then
+            echo "ERROR: TECHTONICPK_KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          echo "$TECHTONICPK_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/techtonicpk.keystore"
+          ls -l "$RUNNER_TEMP/techtonicpk.keystore"
+
       - name: Build debug APK
+        env:
+          TECHTONICPK_KEYSTORE_PATH: ${{ runner.temp }}/techtonicpk.keystore
+          TECHTONICPK_KEYSTORE_PASSWORD: ${{ secrets.TECHTONICPK_KEYSTORE_PASSWORD }}
+          TECHTONICPK_KEY_ALIAS: ${{ secrets.TECHTONICPK_KEY_ALIAS }}
+          TECHTONICPK_KEY_PASSWORD: ${{ secrets.TECHTONICPK_KEY_PASSWORD }}
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Verify APK (badging + contents + helper present)
@@ -76,12 +99,20 @@ jobs:
           set -e
           APK=app/build/outputs/apk/debug/app-debug.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f 2>/dev/null | head -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)
           {
             echo "=== aapt dump badging ==="
             "$AAPT" dump badging "$APK"
+            echo "=== apksigner verify --print-certs ==="
+            "$APKSIGNER" verify --print-certs "$APK"
             echo "=== apk contents ==="
             unzip -l "$APK"
           } | tee build-info.txt
+          if ! unzip -l "$APK" | grep -q "assets/fonts/jameel_noori_nastaleeq.ttf"; then
+            echo "ERROR: Jameel Noori Nastaleeq subset missing from APK"
+            exit 1
+          fi
+          echo "APK verified: Nastaleeq font subset present."
           if ! unzip -l "$APK" | grep -q "assets/touchlock-grab/arm64-v8a/touchlock-grab"; then
             echo "ERROR: arm64 helper missing from APK"
             exit 1
@@ -109,13 +140,13 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: agent-touch-lock-v1.2.2-debug
+          name: agent-touch-lock-v1.3.0-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
       - name: Upload build info
         uses: actions/upload-artifact@v4
         with:
-          name: agent-touch-lock-v1.2.2-build-info
+          name: agent-touch-lock-v1.3.0-build-info
           path: build-info.txt
           if-no-files-found: error

@@ -1,5 +1,6 @@
 package pk.techtonic.touchlock
 
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Parcel
 import moe.shizuku.server.IShizukuService
@@ -10,6 +11,23 @@ import java.io.InputStream
 import java.io.InputStreamReader
 
 object ShizukuRunner {
+
+    @Volatile
+    private var appContext: Context? = null
+
+    /**
+     * Remember the application context so error messages can be built in
+     * the selected UI language. Called from every entry point
+     * (MainActivity, TouchLockService, GrabReceiver, TouchLockController).
+     */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    private fun str(resId: Int, vararg args: Any): String {
+        val ctx = appContext ?: return ""
+        return LocaleHelper.localized(ctx).getString(resId, *args)
+    }
 
     fun isBinderAlive(): Boolean {
         return try {
@@ -48,13 +66,13 @@ object ShizukuRunner {
      */
     fun runShell(script: String): ShellResult {
         return try {
-            val process = startRemoteProcess(script) ?: return ShellResult(-1, "", "Shizuku binder nahi mila")
+            val process = startRemoteProcess(script) ?: return ShellResult(-1, "", str(R.string.err_shizuku_binder))
             val out = readAll(process.inputStream)
             val err = readAll(process.errorStream)
             val code = process.waitFor()
             ShellResult(code, out, err)
         } catch (e: Exception) {
-            ShellResult(-1, "", e.message ?: "Shizuku error")
+            ShellResult(-1, "", e.message ?: str(R.string.err_shizuku_generic))
         }
     }
 
@@ -67,7 +85,7 @@ object ShizukuRunner {
      */
     fun runShellWithStdin(script: String, input: InputStream): ShellResult {
         return try {
-            val process = startRemoteProcess(script) ?: return ShellResult(-1, "", "Shizuku binder nahi mila")
+            val process = startRemoteProcess(script) ?: return ShellResult(-1, "", str(R.string.err_shizuku_binder))
             try {
                 val outStream = process.outputStream
                 val buf = ByteArray(8192)
@@ -79,14 +97,14 @@ object ShizukuRunner {
                 outStream.flush()
                 outStream.close()
             } catch (e: Exception) {
-                return ShellResult(-1, "", "stdin likhte waqt error: " + (e.message ?: ""))
+                return ShellResult(-1, "", str(R.string.err_stdin_write, e.message ?: ""))
             }
             val out = readAll(process.inputStream)
             val err = readAll(process.errorStream)
             val code = process.waitFor()
             ShellResult(code, out, err)
         } catch (e: Exception) {
-            ShellResult(-1, "", e.message ?: "Shizuku error")
+            ShellResult(-1, "", e.message ?: str(R.string.err_shizuku_generic))
         }
     }
 

@@ -3,7 +3,23 @@ package pk.techtonic.touchlock
 import android.content.Context
 
 class Prefs(context: Context) {
-    private val sp = context.getSharedPreferences("touchlock", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val sp = context.getSharedPreferences(LocaleHelper.PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** v1.3.0: selected UI language ("en" default on fresh install, or "ur"). */
+    var language: String
+        get() = LocaleHelper.language(appContext)
+        set(v) = sp.edit().putString(LocaleHelper.KEY_LANGUAGE, v).apply()
+
+    /**
+     * Language in which [lastStatusText] / [lastTestText] were written.
+     * When it differs from [language] (language switch, or an update from
+     * a pre-v1.3.0 build), MainActivity replaces the stored texts with a
+     * fresh localized status so no stale-language text is ever shown.
+     */
+    var statusLanguage: String
+        get() = sp.getString("status_language", "") ?: ""
+        set(v) = sp.edit().putString("status_language", v).apply()
 
     /** Auto-release timer in seconds: 15/30/60/120/300/600/900/1800/2700 + manual 1-45 min, default 60, max 2700 (45 min, user order 2026-12-12) (v1.1.0). */
     var timerSeconds: Int
@@ -27,7 +43,7 @@ class Prefs(context: Context) {
 
     /** Volume-key unlock backup (default ON). */
     var volumeUnlock: Boolean
-        get() = false // v1.2.0 user order: volume unlock band
+        get() = false // v1.2.0 user order: volume unlock disabled
         set(v) = sp.edit().putBoolean("volume_unlock", v).apply()
 
     /** Last detected touchscreen node, cached after a successful detect. */
@@ -37,7 +53,8 @@ class Prefs(context: Context) {
 
     /** Last status line shown on the main screen. */
     var lastStatusText: String
-        get() = sp.getString("last_status", "Abhi touch khula hai (Unlocked).") ?: "Abhi touch khula hai (Unlocked)."
+        get() = sp.getString("last_status", null)
+            ?: LocaleHelper.localized(appContext).getString(R.string.status_unlocked)
         set(v) = sp.edit().putString("last_status", v).apply()
 
     /** Last test result line. */
@@ -58,12 +75,12 @@ class Prefs(context: Context) {
         get() = sp.getString("lock_node", "") ?: ""
         set(v) = sp.edit().putString("lock_node", v).apply()
 
-    /** v1.2.0: lock se pehle ki screen_off_timeout value (-1 = koi save nahi). Crash ke baad restore ke liye. */
+    /** v1.2.0: screen_off_timeout value from before the lock (-1 = none saved). For restore after a crash. */
     var savedScreenTimeout: Long
         get() = sp.getLong("saved_screen_timeout", -1L)
         set(v) = sp.edit().putLong("saved_screen_timeout", v).apply()
 
-    /** v1.2.2: LOCK AND HIDE ke baad samne lane wali app ("" = Auto, video wali app khud dhoondo). */
+    /** v1.2.2: app to bring forward after Lock and Hide ("" = Auto, find the video app). */
     var hideTargetPackage: String
         get() = sp.getString("hide_target_package", "") ?: ""
         set(v) = sp.edit().putString("hide_target_package", v).apply()

@@ -1,80 +1,110 @@
 # Agent Touch Lock — TECHTONICPK
 
-**v1.0.0 — personal tool (no licensing/activation, like Phone Free).**
+**v1.3.0 — personal tool (no licensing/activation, like Phone Free).**
 
-## Kya karta hai
+## What it does
 
-Jab koi agent (Muse) phone ko andar se control kar raha ho, to bahar ka
-(physical) touch lock ho jata hai — jeb ke touch, ghalat tap, kuch nahi
-bigaar sakte. Agent ke tap chalte rehte hain.
+While an agent (Muse) controls the phone from inside, physical touch is
+locked — pocket touches and accidental taps cannot disturb anything. The
+agent's injected taps keep working.
 
-**Unlock:**
-1. Power button do dafa dabayein (OFF phir ON, 1.5 sec ke andar).
-2. Volume key dabayein (backup).
-3. Agent broadcast se: `am broadcast -a pk.techtonic.touchlock.UNLOCK`
-4. Timer — auto-release (default 5 min, setting se 1/2/5/10/30 min).
+**Unlock works in only two ways** (v1.2.0 user order):
 
-## Mechanism (phone par verify hona baaqi hai)
+1. The auto-release timer ends (presets 15 seconds to 45 minutes, or a
+   manual value of 1–45 minutes; unlimited is not allowed).
+2. Double-press the power button (OFF then ON within 1.5 seconds).
 
-Touchscreen evdev node ko `EVIOCGRAB` se grab kiya jata hai — native helper
-(`app/src/main/cpp/touchlock-grab.c`, NDK se static build, arm64 + armv7a)
-Shizuku shell se chalaya jata hai. Grabbed device ke physical touches sirf
-grabbing process ko milte hain (discard kar diye jate hain). Injected taps
-(`input tap`, InputManager) physical device se nahi aate, is liye chalte
-rehne chahiye. **Yeh phone par abhi prove nahi hua** — app mein
-"Test Grab 60s" button hai jo ye prove karta hai (neeche dekhein).
+Volume, manual-button and broadcast unlock are disabled. **Lock and Hide**
+locks the touch, then brings the previous app (or a user-chosen app:
+Playit, YouTube, Facebook, WhatsApp) forward while touch stays locked. A
+watchdog re-engages the grab if the helper dies during a lock, and the
+screen is kept awake so the pattern screen does not appear.
+
+## Language (v1.3.0)
+
+Professional English by default on a fresh install; a top toggle switches
+to professional Urdu (script, RTL, embedded Jameel Noori Nastaleeq subset
+font). The choice is stored in preferences and survives restarts and
+updates. All UI labels, dialogs, toasts, notifications and error messages
+come from string resources (`res/values/strings.xml` for English,
+`res/values-ur/strings.xml` for Urdu) — the two languages are never mixed
+on a screen. Switching language recreates only the activity; an active
+lock, its timer and the foreground service are not disturbed.
+
+## Mechanism
+
+The touchscreen evdev node is grabbed with `EVIOCGRAB` by a native helper
+(`app/src/main/cpp/touchlock-grab.c`, static NDK build for arm64 + armv7a)
+run as shell via Shizuku/kirizuku. A grabbed device delivers physical
+touches only to the grabbing process, which discards them. Injected taps
+(`input tap`, InputManager) do not come from the physical device, so they
+keep working. The in-app "Test Grab 60s" button verifies this on the
+phone.
 
 ## Safety (hard rules)
 
-- Lock screen / PIN entry khuli ho to lock nahi lagta (warna PIN nahi daal
-  sakte). Screen off ho to bhi lock nahi lagta.
-- Grab hamesha auto-release hota hai: helper ka apna timeout + app ka timer.
-  Helper process mar jaye to kernel khud grab release kar deta hai (fd band).
-- Shizuku/kirizuku band ho to lock kaam nahi karta — app saaf bata deta hai.
+- No lock while the lock screen / PIN entry is showing, or while the
+  screen is off.
+- The grab always auto-releases: the helper's own timeout plus the app
+  timer. If the helper process dies, the kernel releases the grab itself
+  (fd closed).
+- If Shizuku/kirizuku is off or permission is missing, locking does not
+  work and the app says so clearly.
 
 ## Known conflict
 
-Agar phone ka "quickly open camera" gesture ON hai to double-press power se
-camera bhi khul sakta hai. Lock phir bhi release hota hai (wahi maqsad hai),
-camera sirf upar khul jata hai. App camera gesture ki haalat dikhata hai —
-agar ON hai to unlock ke liye volume key istemal karein.
+If the phone's "quickly open camera" gesture is ON, double-pressing power
+may also open the camera. The lock still releases (that is the point);
+the camera simply opens on top. The app shows the gesture state.
 
-## Test Grab 60s (phone par pehla test)
+## Test Grab 60s (first test on the phone)
 
-1. Shizuku/kirizuku Running ho, app ko ijazat mili ho.
-2. App kholein, "Test Grab 60s" dabayein.
-3. 60 sec ke dauraan screen ko haath se chhoo kar dekhein — **kuch nahi
-   hona chahiye** (counter nahi barhna chahiye).
-4. Counter khud barhega (har 10 sec mein agent ka injected tap aata hai).
-5. 60 sec baad lock khud khul jayega aur summary batayegi:
-   - Counter barha = agent ka tap kaam karta hai, grab sirf bahar ka
-     touch rokta hai. **Mechanism prove ho gaya.**
-   - Counter nahi barha = injected tap bhi ruk gaya — mechanism is phone
-     par kaam nahi karta.
-6. Test ke dauraan power/volume na dabayein (woh unlock kar dega).
+1. Shizuku/kirizuku running, permission granted to this app.
+2. Open the app, press "Test Grab 60s — check first".
+3. During the 60 seconds, touch the screen by hand — **nothing should
+   happen** (the counter must not rise from a hand tap).
+4. The counter rises on its own (the agent's injected tap every
+   10 seconds).
+5. After 60 seconds the lock releases itself and the summary reports:
+   - Counter rose = the agent's tap works, the grab blocks only physical
+     touch. **Mechanism proven.**
+   - Counter did not rise = the injected tap was also blocked — the
+     mechanism does not work on this phone.
+6. Do not press power during the test (that unlocks).
 
-## Agent control (shell se)
+## Agent control (from shell)
 
 ```sh
 am broadcast -a pk.techtonic.touchlock.LOCK
-am broadcast -a pk.techtonic.touchlock.UNLOCK
 ```
+
+(The UNLOCK broadcast is disabled by design since v1.2.0.)
 
 ## Build
 
-GitHub Actions only (VM mein APK build nahi hota). Push `main` par hote hi
-CI helper ko NDK se compile karta hai, phir `./gradlew assembleDebug`,
-phir APK verify karta hai (aapt badging + helper binaries dono ABIs ke liye),
-aur artifact upload karta hai: `agent-touch-lock-v1.0.0-debug`.
+GitHub Actions only (no APK build on the VM). A push to `main` compiles
+the helper with the NDK, runs `./gradlew assembleDebug`, verifies the APK
+(aapt badging, apksigner certificate, helper binaries for both ABIs
+stored uncompressed, Nastaleeq font subset present) and uploads the
+artifact `agent-touch-lock-v1.3.0-debug`.
 
-- Package: `pk.techtonic.touchlock` (debug build: `pk.techtonic.touchlock.debug`)
-- minSdk 24, targetSdk 34, versionCode 1, versionName 1.0.0
-- Debug key CI ka ephemeral hai — upgrade se pehle purani debug app
-  uninstall karein.
-- NDK note: NDK 30 `.note.android.ident` mein API 37 likhta hai chahe
-  target android24 ho. Android ka linker note API device se nayi ho to
-  binary chalane se inkar kar deta hai, is liye CI helper se yeh note
-  `llvm-objcopy --remove-section=.note.android.ident` se hata deta hai
-  (helper sirf basic libc calls istemal karta hai, API 21 se mojood hain).
-  CI readelf se verify karta hai ke note gaya — agar note bach jaye to
-  build fail ho jata hai.
+- Package: `pk.techtonic.touchlock` (debug build:
+  `pk.techtonic.touchlock.debug`)
+- minSdk 24, targetSdk 34, versionCode 9, versionName 1.3.0
+- **Fixed signing (v1.3.0):** builds are signed with the fixed TECHTONICPK
+  keystore, decoded in CI from GitHub secrets
+  (`TECHTONICPK_KEYSTORE_BASE64`, `TECHTONICPK_KEYSTORE_PASSWORD`,
+  `TECHTONICPK_KEY_ALIAS`, `TECHTONICPK_KEY_PASSWORD`) into
+  `$RUNNER_TEMP` and passed to Gradle via environment variables. The
+  keystore is never committed. If a secret is missing, the build fails —
+  there is no fallback to the ephemeral CI debug key. Updates therefore
+  install over the previous version. Note: v1.2.2 and earlier were signed
+  with ephemeral CI debug keys, so installing v1.3.0 over them requires
+  one final uninstall of the old app first; from v1.3.0 onward,
+  update-over-install works.
+- NDK note: NDK 30 writes `.note.android.ident` as API 37 even with an
+  android24 target. Android's linker refuses a binary whose note API is
+  newer than the device, so CI strips the note from the helper with
+  `llvm-objcopy --remove-section=.note.android.ident` (the helper uses
+  only basic libc calls that exist since API 21). CI verifies with
+  readelf that the note is gone — if it survives, the build fails.

@@ -4,116 +4,135 @@
     android:background="@color/bg" android:padding="16dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Agent Touch Lock" android:textColor="@color/text" android:textSize="24sp" android:textStyle="bold" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Bahar ka touch band, agent ka tap chalu / Physical touch off, agent taps on"
-            android:textColor="@color/muted" android:textSize="14sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/app_name" android:textColor="@color/text" android:textSize="24sp" android:textStyle="bold" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/tagline"
+                    android:textColor="@color/muted" android:textSize="14sp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="10dp" android:orientation="horizontal">
+                <Button android:id="@+id/lang_english_button" android:layout_width="wrap_content" android:layout_height="48dp"
+                    android:background="@drawable/lang_chip_selected" android:minWidth="78dp"
+                    android:paddingStart="14dp" android:paddingEnd="14dp"
+                    android:text="@string/lang_english" android:textAllCaps="false"
+                    android:textColor="@color/bg" android:textSize="15sp" />
+                <Button android:id="@+id/lang_urdu_button" android:layout_width="wrap_content" android:layout_height="48dp"
+                    android:layout_marginStart="6dp" android:background="@drawable/lang_chip_unselected"
+                    android:minWidth="78dp" android:paddingStart="14dp" android:paddingEnd="14dp"
+                    android:text="@string/lang_urdu" android:textAllCaps="false"
+                    android:textColor="@color/text" android:textSize="15sp" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView android:id="@+id/shizuku_banner" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:background="@drawable/banner_bg" android:padding="14dp"
-            android:text="Shizuku nahi chal raha / Shizuku not running — kirizuku khol kar Start karein, phir yahan tap karein."
+            android:text="@string/banner_shizuku"
             android:textColor="@color/text" android:textSize="16sp" android:textStyle="bold" android:visibility="gone" />
 
         <TextView android:id="@+id/status_circle" android:layout_width="150dp" android:layout_height="150dp"
             android:layout_gravity="center_horizontal" android:layout_marginTop="18dp"
             android:background="@drawable/circle_ready" android:gravity="center"
-            android:text="READY" android:textColor="@color/text" android:textSize="22sp" android:textStyle="bold" />
+            android:text="@string/circle_ready" android:textColor="@color/text" android:textSize="22sp" android:textStyle="bold" />
 
         <TextView android:id="@+id/status_text" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:gravity="center"
-            android:text="Abhi touch khula hai (Unlocked)." android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
+            android:text="@string/status_unlocked" android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
         <TextView android:id="@+id/countdown_text" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center" android:text="" android:textColor="@color/amber" android:textSize="18sp" android:textStyle="bold" />
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="16dp" android:background="@drawable/card_bg" android:orientation="vertical" android:padding="14dp">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="Setup / Shizuku Checklist" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
+                android:text="@string/setup_title" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
             <TextView android:id="@+id/shizuku_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" android:text="Shizuku: —" android:textColor="@color/text" android:textSize="16sp" />
+                android:layout_marginTop="8dp" android:text="@string/shizuku_placeholder" android:textColor="@color/text" android:textSize="16sp" />
             <TextView android:id="@+id/node_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:text="Touchscreen node: —" android:textColor="@color/muted" android:textSize="15sp" />
+                android:layout_marginTop="6dp" android:text="@string/node_placeholder" android:textColor="@color/muted" android:textSize="15sp" />
             <TextView android:id="@+id/camera_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:text="Camera shortcut: —" android:textColor="@color/muted" android:textSize="15sp" />
+                android:layout_marginTop="6dp" android:text="@string/camera_placeholder" android:textColor="@color/muted" android:textSize="15sp" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
-                android:text="1) kirizuku Start karein  2) Is app ko Shizuku ijazat dein  3) LOCK dabayein / Grant permission, then press LOCK"
+                android:text="@string/setup_steps"
                 android:textColor="@color/muted" android:textSize="14sp" />
             <Button android:id="@+id/shizuku_button" android:layout_width="match_parent" android:layout_height="56dp"
                 android:layout_marginTop="10dp" android:background="@drawable/btn_plain"
-                android:text="Shizuku Check / Ijazat dein" android:textColor="@color/text" android:textSize="16sp" />
+                android:text="@string/shizuku_button" android:textColor="@color/text" android:textSize="16sp" />
         </LinearLayout>
 
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
-            android:text="Auto-unlock timer (max 45 min, unlimited nahi):" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
+            android:text="@string/timer_title" android:textColor="@color/text" android:textSize="18sp" android:textStyle="bold" />
         <RadioGroup android:id="@+id/timer_group" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-            <RadioButton android:id="@+id/timer_15" android:layout_width="wrap_content" android:layout_height="52dp" android:text="15s" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/timer_30" android:layout_width="wrap_content" android:layout_height="52dp" android:text="30s" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/timer_60" android:layout_width="wrap_content" android:layout_height="52dp" android:text="60s" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_15" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_15" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_30" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_30" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_60" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_60" android:textColor="@color/text" />
         </RadioGroup>
         <RadioGroup android:id="@+id/timer_group2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-            <RadioButton android:id="@+id/timer_120" android:layout_width="wrap_content" android:layout_height="52dp" android:text="2 min" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/timer_300" android:layout_width="wrap_content" android:layout_height="52dp" android:text="5 min" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/timer_600" android:layout_width="wrap_content" android:layout_height="52dp" android:text="10 min" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_120" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_120" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_300" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_300" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_600" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_600" android:textColor="@color/text" />
         </RadioGroup>
 
         <RadioGroup android:id="@+id/timer_group3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-            <RadioButton android:id="@+id/timer_900" android:layout_width="wrap_content" android:layout_height="52dp" android:text="15 min" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/timer_1800" android:layout_width="wrap_content" android:layout_height="52dp" android:text="30 min" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/timer_2700" android:layout_width="wrap_content" android:layout_height="52dp" android:text="45 min" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_900" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_900" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_1800" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_1800" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/timer_2700" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/timer_2700" android:textColor="@color/text" />
         </RadioGroup>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
             <EditText android:id="@+id/manual_minutes" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp"
-                android:hint="Manual minutes (1-45)" android:inputType="number" android:textColor="@color/text" android:textColorHint="@color/muted" />
+                android:hint="@string/manual_hint" android:inputType="number" android:textColor="@color/text" android:textColorHint="@color/muted" />
             <Button android:id="@+id/manual_set_button" android:layout_width="wrap_content" android:layout_height="56dp"
-                android:background="@drawable/btn_plain" android:text="Set" android:textColor="@color/text" android:textSize="16sp" />
+                android:background="@drawable/btn_plain" android:text="@string/manual_set" android:textColor="@color/text" android:textSize="16sp" />
         </LinearLayout>
         <TextView android:id="@+id/manual_status" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="" android:textColor="@color/amber" android:textSize="14sp" />
         <Switch android:id="@+id/vibrate_switch" android:layout_width="match_parent" android:layout_height="56dp"
-            android:text="Lock/Unlock par vibration" android:textColor="@color/text" android:textSize="16sp" />
+            android:text="@string/vibrate_label" android:textColor="@color/text" android:textSize="16sp" />
 
         <Button android:id="@+id/lock_button" android:layout_width="match_parent" android:layout_height="88dp"
             android:layout_marginTop="16dp" android:background="@drawable/btn_lock"
-            android:text="START TOUCH LOCK" android:textColor="@color/text" android:textSize="22sp" android:textStyle="bold" />
+            android:text="@string/lock_button" android:textColor="@color/text" android:textSize="22sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
-            android:text="Unlock SIRF do tareeqon se: timer khatam honay par, ya power button double press se. Volume/manual unlock band hai."
+            android:text="@string/unlock_rule_note"
             android:textColor="@color/muted" android:textSize="13sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
-            android:text="LOCK AND HIDE ke baad konsi app samne aye? / Which app comes forward after Lock and Hide?"
+            android:text="@string/target_title"
             android:textColor="@color/text" android:textSize="15sp" android:textStyle="bold" />
         <RadioGroup android:id="@+id/target_group" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-            <RadioButton android:id="@+id/target_auto" android:layout_width="wrap_content" android:layout_height="52dp" android:text="Auto (video wali)" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/target_playit" android:layout_width="wrap_content" android:layout_height="52dp" android:text="Playit" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/target_youtube" android:layout_width="wrap_content" android:layout_height="52dp" android:text="YouTube" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_auto" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/target_auto" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_playit" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/target_playit" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_youtube" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/target_youtube" android:textColor="@color/text" />
         </RadioGroup>
         <RadioGroup android:id="@+id/target_group2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-            <RadioButton android:id="@+id/target_facebook" android:layout_width="wrap_content" android:layout_height="52dp" android:text="Facebook" android:textColor="@color/text" />
-            <RadioButton android:id="@+id/target_whatsapp" android:layout_width="wrap_content" android:layout_height="52dp" android:text="WhatsApp" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_facebook" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/target_facebook" android:textColor="@color/text" />
+            <RadioButton android:id="@+id/target_whatsapp" android:layout_width="wrap_content" android:layout_height="52dp" android:text="@string/target_whatsapp" android:textColor="@color/text" />
         </RadioGroup>
         <Button android:id="@+id/lock_hide_button" android:layout_width="match_parent" android:layout_height="80dp"
             android:layout_marginTop="12dp" android:background="@drawable/btn_lock"
-            android:text="LOCK AND HIDE" android:textColor="@color/text" android:textSize="21sp" android:textStyle="bold" />
+            android:text="@string/lock_hide_button" android:textColor="@color/text" android:textSize="21sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
-            android:text="Lock lagte hi yeh screen peeche chali jaye gi, pehle wali app (maslan YouTube) samne aa jaye gi aur touch band rahe ga. / After locking, this screen hides and the previous app comes forward; touch stays locked."
+            android:text="@string/lock_hide_note"
             android:textColor="@color/muted" android:textSize="13sp" />
         <Button android:id="@+id/unlock_button" android:layout_width="match_parent" android:layout_height="72dp"
             android:layout_marginTop="12dp" android:background="@drawable/btn_unlock"
-            android:text="UNLOCK (lock ke doran band hai)" android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
+            android:text="@string/unlock_button" android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" />
         <Button android:id="@+id/test_button" android:layout_width="match_parent" android:layout_height="64dp"
             android:layout_marginTop="14dp" android:background="@drawable/btn_plain"
-            android:text="Test Grab 60s — Pehle check karein" android:textColor="@color/text" android:textSize="17sp" />
+            android:text="@string/test_button" android:textColor="@color/text" android:textSize="17sp" />
 
         <TextView android:id="@+id/test_counter_text" android:layout_width="match_parent" android:layout_height="96dp"
             android:layout_marginTop="12dp" android:background="@drawable/card_bg" android:gravity="center"
-            android:text="Test taps: 0" android:textColor="@color/cyan" android:textSize="28sp" android:textStyle="bold" />
+            android:text="@string/test_taps" android:textColor="@color/cyan" android:textSize="28sp" android:textStyle="bold" />
         <TextView android:id="@+id/test_status_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="Test: Lock ke baad screen ko haath se chhoo kar dekhein — kuch nahi hona chahiye. Counter khud barhega (agent ke tap se)."
+            android:layout_marginTop="8dp" android:text="@string/test_status_initial"
             android:textColor="@color/muted" android:textSize="15sp" />
         <TextView android:id="@+id/log_text" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:text="" android:textColor="@color/muted" android:textSize="13sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp"
-            android:gravity="center" android:text="Agent Touch Lock v1.2.2\npowered by TECHTONICPK (03200989317)"
+            android:gravity="center" android:text="@string/footer"
             android:textColor="@color/muted" android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

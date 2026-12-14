@@ -23,8 +23,8 @@ import androidx.core.app.NotificationCompat
  * Unlock triggers:
  *  (a) double-press power: SCREEN_OFF followed by SCREEN_ON within 1.5s
  *      (only while locked — a single press or a slow re-wake does nothing);
- *  v1.2.0 user order: volume/manual/broadcast unlock BAND hai —
- *  touch sirf timer ya power double press se wapas chalta hai.
+ *  v1.2.0 user order: volume/manual/broadcast unlock is disabled —
+ *  touch returns only by timer or power double-press.
  *  (c) broadcast pk.techtonic.touchlock.UNLOCK (agent / shell);
  *  (d) timer: the helper itself releases at the timeout; this service
  *      also unlocks at the same deadline as a second safety net.
@@ -54,25 +54,37 @@ class TouchLockService : Service() {
                     val offAt = lastScreenOffAt
                     lastScreenOffAt = 0L
                     if (offAt > 0 && System.currentTimeMillis() - offAt <= DOUBLE_PRESS_WINDOW_MS) {
-                        unlockInBackground("power double-press")
+                        unlockInBackground(
+                            LocaleHelper.localized(context).getString(R.string.reason_power)
+                        )
                     } else {
-                        // v1.2.2 user shart: single power / pattern screen par
-                        // touch band rahe. Grab check karo, chuta ho to dobara.
+                        // v1.2.2 user condition: on a single power press /
+                        // pattern screen, touch stays off. Check the grab
+                        // and re-engage it if it dropped.
                         watchdogCheck()
                     }
                 }
                 Intent.ACTION_USER_PRESENT -> {
-                    // Pattern khul bhi jaye to touch band rahe muqarrar time tak.
+                    // Even if the pattern is opened, touch stays off
+                    // until the set time.
                     watchdogCheck()
                 }
             }
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
     override fun onCreate() {
         super.onCreate()
+        ShizukuRunner.init(this)
         createChannel()
-        startForeground(NOTIF_ID, buildNotification("Touch Lock — dekh raha hai"))
+        startForeground(
+            NOTIF_ID,
+            buildNotification(LocaleHelper.localized(this).getString(R.string.notif_watching))
+        )
         val screenFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -110,12 +122,14 @@ class TouchLockService : Service() {
         if (!prefs.lockActive || releaseAt <= 0L) return
         val delay = releaseAt - System.currentTimeMillis()
         if (delay <= 0L) {
-            unlockInBackground("timer")
+            unlockInBackground(LocaleHelper.localized(this).getString(R.string.reason_timer))
             return
         }
         // Capture in a local val: a mutable property cannot be smart-cast
         // to non-null for postDelayed (Kotlin: "Smart cast impossible").
-        val runnable = Runnable { unlockInBackground("timer (auto-release)") }
+        val runnable = Runnable {
+            unlockInBackground(LocaleHelper.localized(this).getString(R.string.reason_timer_auto))
+        }
         timerRunnable = runnable
         handler.postDelayed(runnable, delay)
     }
@@ -126,10 +140,10 @@ class TouchLockService : Service() {
     }
 
     /**
-     * v1.2.2 watchdog: lock active hai aur timer baqi hai lekin grab
-     * process mar gaya hai to foran dobara grab karo — pattern screen,
-     * home screen, koi bhi screen ho, physical touch band rahe.
-     * Touch sirf timer ya double power par wapas aata hai.
+     * v1.2.2 watchdog: if the lock is active and time remains but the
+     * grab process has died, re-grab immediately — pattern screen, home
+     * screen, any screen: physical touch stays off. Touch returns only
+     * by timer or double power press.
      */
     @Volatile private var watchdogRunning = false
     private fun watchdogCheck() {
@@ -149,7 +163,7 @@ class TouchLockService : Service() {
                     TouchLockController.relockForWatchdog(this)
                 }
             } catch (e: Exception) {
-                // agle 5 sec check par dobara koshish hogi
+                // retried at the next 5-second check
             } finally {
                 watchdogRunning = false
             }
@@ -176,7 +190,7 @@ class TouchLockService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Touch Lock",
+                LocaleHelper.localized(this).getString(R.string.notif_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             )
             val manager = getSystemService(NotificationManager::class.java)
@@ -184,14 +198,21 @@ class TouchLockService : Service() {
         }
     }
 
-    /** v1.2.0: hide mode mein bhi notification par baqi waqt nazar aata rahe. */
+    /** v1.2.0: remaining time stays visible in the notification, also in hide mode. */
     private fun countdownText(): String {
+        val ctx = LocaleHelper.localized(this)
         val prefs = Prefs(this)
-        if (!prefs.lockActive || prefs.lockReleaseAt <= 0L) return "Touch Lock — dekh raha hai"
+        if (!prefs.lockActive || prefs.lockReleaseAt <= 0L) {
+            return ctx.getString(R.string.notif_watching)
+        }
         val remain = ((prefs.lockReleaseAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
         val mins = remain / 60L
         val secs = remain % 60L
-        return "Touch LOCKED — auto-unlock: " + mins + "m " + secs + "s baqi. Unlock sirf timer ya double power se."
+        return ctx.getString(
+            R.string.notif_countdown,
+            LocaleHelper.num(ctx, mins),
+            LocaleHelper.num(ctx, secs)
+        )
     }
 
     private fun startNotificationCountdown() {
@@ -215,12 +236,13 @@ class TouchLockService : Service() {
     }
 
     /**
-     * v1.2.0 user order: lock ke doran pattern samne na aye. Pattern
-     * disable/bypass NAHI kiya jata — screen jagti rakhi jati hai taake
-     * screen off ho kar pattern trigger hi na ho: wakelock + shell se
-     * screen_off_timeout lock ki muddat se barha kar, purani value save.
-     * Power button se screen band kar di jaye to Android pattern mang
-     * sakta hai — woh OS security hai, app use nahi rokti.
+     * v1.2.0 user order: the pattern must not appear during the lock.
+     * The pattern is NOT disabled or bypassed — the screen is kept awake
+     * so it never turns off and triggers the pattern: wakelock plus, via
+     * shell, screen_off_timeout raised beyond the lock duration, with
+     * the old value saved. If the screen is turned off with the power
+     * button, Android may ask for the pattern — that is OS security and
+     * the app does not block it.
      */
     private fun keepScreenAwake() {
         val prefs = Prefs(this)
@@ -252,7 +274,7 @@ class TouchLockService : Service() {
         }.start()
     }
 
-    /** Unlock/destroy par wakelock chhoro aur screen timeout purani value par wapas. */
+    /** On unlock/destroy, release the wakelock and restore the old screen timeout. */
     private fun releaseScreenAwake() {
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
@@ -278,7 +300,7 @@ class TouchLockService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("Agent Touch Lock")
+            .setContentTitle(LocaleHelper.localized(this).getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(pending)
             .setOngoing(true)
