@@ -137,7 +137,7 @@
 
     <string name="notif_channel_name">Touch Lock</string>
     <string name="notif_watching">Touch Lock — watching</string>
-    <string name="notif_countdown">Touch LOCKED — auto-unlock: %1$sm %2$ss remaining. Unlock only by timer or triple power press.</string>
+    <string name="notif_countdown">Touch LOCKED — auto-unlock: %1$sm %2$ss remaining.</string>
 
     <string name="err_shizuku_binder">Shizuku binder not available</string>
     <string name="err_shizuku_generic">Shizuku error</string>
@@ -161,5 +161,5 @@
     <string name="status_delay_failed">Delayed lock failed and was cancelled: %1$s</string>
     <string name="toast_delay_already">A delayed lock is already set. Triple-press the power button to cancel it.</string>
     <string name="toast_delay_already_locked">Touch is already locked.</string>
-    <string name="notif_delay_countdown">Delayed lock — touch disables itself in %1$sm %2$ss. Triple-press power to cancel.</string>
+    <string name="notif_delay_countdown">Delayed lock — touch disables itself in %1$sm %2$ss.</string>
 </resources>

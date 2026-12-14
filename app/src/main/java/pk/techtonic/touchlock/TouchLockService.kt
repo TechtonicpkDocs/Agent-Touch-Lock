@@ -442,12 +442,19 @@ class TouchLockService : Service() {
             this, 0, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // v1.4.0 user order: no unlock guide in the notification panel,
+        // and the notification content stays hidden on the lock screen.
+        // The grab itself is untouched by the notification — touch stays
+        // disabled until the timer ends or a real triple-press unlock,
+        // and the 5-second watchdog re-engages it if it ever drops.
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setContentTitle(LocaleHelper.localized(this).getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(pending)
             .setOngoing(true)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
 

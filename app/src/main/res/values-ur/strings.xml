@@ -137,7 +137,7 @@
 
     <string name="notif_channel_name">ٹچ لاک</string>
     <string name="notif_watching">ٹچ لاک — نگرانی جاری ہے</string>
-    <string name="notif_countdown">لمس مقفل ہے — خودکار ان لاک: %1$s منٹ %2$s سیکنڈ باقی۔ ان لاک صرف وقت ختم ہونے یا پاور بٹن تین بار دبانے سے ہوگا۔</string>
+    <string name="notif_countdown">لمس مقفل ہے — خودکار ان لاک: %1$s منٹ %2$s سیکنڈ باقی۔</string>
 
     <string name="err_shizuku_binder">شزوکو بائنڈر دستیاب نہیں</string>
     <string name="err_shizuku_generic">شزوکو خرابی</string>
@@ -161,5 +161,5 @@
     <string name="status_delay_failed">تاخیری لاک ناکام ہو کر منسوخ ہو گیا: %1$s</string>
     <string name="toast_delay_already">تاخیری لاک پہلے سے مقرر ہے۔ منسوخ کرنے کے لیے پاور بٹن تین بار دبائیں۔</string>
     <string name="toast_delay_already_locked">لمس پہلے سے مقفل ہے۔</string>
-    <string name="notif_delay_countdown">تاخیری لاک — لمس %1$s منٹ %2$s سیکنڈ میں خود بند ہو جائے گا۔ منسوخ کرنے کے لیے پاور بٹن تین بار دبائیں۔</string>
+    <string name="notif_delay_countdown">تاخیری لاک — لمس %1$s منٹ %2$s سیکنڈ میں خود بند ہو جائے گا۔</string>
 </resources>
