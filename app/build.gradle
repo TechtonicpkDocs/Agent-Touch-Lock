@@ -11,8 +11,8 @@ android {
         applicationId "pk.techtonic.touchlock"
         minSdk 24
         targetSdk 34
-        versionCode 10
-        versionName "1.4.0"
+        versionCode 11
+        versionName "1.5.0"
     }
 
     // v1.0.2: the helper binary must not be compressed in the APK — aapt

@@ -754,7 +754,7 @@ class MainActivity : AppCompatActivity() {
      * v1.4.0 delayed lock (user order): the child asks for the phone
      * unlocked; touch keeps working for the chosen grace time
      * (1/2/5/10 minutes), then touch disables itself automatically for
-     * the chosen lock duration. Cancel only by triple-pressing power —
+     * the chosen lock duration. Cancel only by Power + Volume Down chord —
      * deliberately no in-app cancel a child could tap.
      */
     private fun doDelayedLock() {
@@ -790,7 +790,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun doUnlock(reason: String) {
         // v1.2.0 user order: touch returns only by timer or power
-        // triple-press (v1.4.0). The manual unlock button does nothing while locked.
+        // Power + Volume Down chord (v1.5.0; triple-press removed). The manual unlock button does nothing while locked.
         if (prefs.lockActive) {
             Toast.makeText(this, R.string.toast_manual_unlock_blocked, Toast.LENGTH_LONG).show()
             log(getString(R.string.log_manual_unlock_blocked))

@@ -21,29 +21,21 @@ import androidx.core.app.NotificationCompat
  * engaged and enforces the auto-release timer.
  *
  * Unlock triggers:
- *  (a) v1.4.0 user order: TRIPLE-press power — three quick power presses
- *      (screen off/on/off, each gap within 1.3s) unlock and wake the
- *      screen. The old double-press unlock is REMOVED on his order, so a
- *      child cannot unlock by pressing twice and the camera shortcut
- *      gesture no longer matters. A single or double press does nothing
- *      except the watchdog check.
- *  v1.2.0 user order: volume/manual/broadcast unlock is disabled —
- *  touch returns only by timer or power triple-press.
- *  (d) timer: the helper itself releases at the timeout; this service
- *      also unlocks at the same deadline as a second safety net.
- *
- * v1.4.0 delayed lock: the parent sets a grace time (1/2/5/10 minutes);
- * touch keeps working, then this service engages the lock by itself for
- * the chosen lock duration. Triple-press power during the grace time
- * cancels the pending delayed lock (there is deliberately no in-app
- * cancel button a child could tap).
+ *  (a) v1.5.0 user order: Power + Volume Down chord, both keys together
+ *      (second down while first held, within 600ms), read as real key
+ *      events via shell `getevent -lt` (kirizuku). Triple-press power is
+ *      REMOVED: each press toggled screen on/off/on so it never
+ *      registered reliably (cartoon incident 2026-12-15). Android may
+ *      also take a screenshot on this chord; cannot be blocked without
+ *      accessibility, stated honestly in UI.
+ *  (b) timer auto-release. Volume-only/manual unlock stays disabled.
+ * Delayed-lock grace cancel: same Power + Volume Down chord.
  */
 class TouchLockService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var pressCount = 0
-    private var firstPressAt: Long = 0L
-    private var lastPressAt: Long = 0L
+    @Volatile private var keyWatcherProcess: Process? = null
+    @Volatile private var keyWatcherRunning = false
     private var timerRunnable: Runnable? = null
     private var delayRunnable: Runnable? = null
     @Volatile private var delayEngaging = false
@@ -57,17 +49,7 @@ class TouchLockService : Service() {
             if (!prefs.lockActive && prefs.delayLockAt <= 0L) return
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON -> {
-                    // Every screen off/on while locked or delay-pending is
-                    // one power press (the screen is kept awake during a
-                    // lock, so it does not turn off by itself).
-                    if (registerPowerPress()) {
-                        onTriplePress(context)
-                    } else if (prefs.lockActive) {
-                        // v1.2.2 user condition: on a single power press /
-                        // pattern screen, touch stays off. Check the grab
-                        // and re-engage it if it dropped.
-                        watchdogCheck()
-                    }
+                    if (prefs.lockActive) watchdogCheck()
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     // Even if the pattern is opened, touch stays off
@@ -78,34 +60,56 @@ class TouchLockService : Service() {
         }
     }
 
-    /** Count quick power presses; true when the third press lands in time. */
-    private fun registerPowerPress(): Boolean {
-        val now = System.currentTimeMillis()
-        if (pressCount == 0 || now - lastPressAt > PRESS_GAP_MS || now - firstPressAt > TRIPLE_WINDOW_MS) {
-            pressCount = 1
-            firstPressAt = now
-        } else {
-            pressCount++
-        }
-        lastPressAt = now
-        if (pressCount >= 3) {
-            pressCount = 0
-            firstPressAt = 0L
-            lastPressAt = 0L
-            return true
-        }
-        return false
+    /** v1.5.0: watch real key events via shell getevent; chord = both DOWN overlapping. */
+    private fun startKeyWatcher() {
+        if (keyWatcherRunning) return
+        keyWatcherRunning = true
+        Thread {
+            var powerDownAt = 0L; var volDownAt = 0L
+            var powerHeld = false; var volHeld = false; var chordFired = false
+            try {
+                val proc = ShizukuRunner.startShellStream("getevent -lt") ?: return@Thread
+                keyWatcherProcess = proc
+                val reader = proc.inputStream.bufferedReader()
+                while (keyWatcherRunning) {
+                    val l = reader.readLine() ?: break
+                    val isPower = l.contains("KEY_POWER")
+                    val isVol = l.contains("KEY_VOLUMEDOWN")
+                    if (!isPower && !isVol) continue
+                    val down = l.trimEnd().endsWith("DOWN")
+                    val up = l.trimEnd().endsWith("UP")
+                    val now = System.currentTimeMillis()
+                    if (isPower && down) { powerHeld = true; powerDownAt = now }
+                    if (isPower && up) { powerHeld = false; chordFired = false }
+                    if (isVol && down) { volHeld = true; volDownAt = now }
+                    if (isVol && up) { volHeld = false; chordFired = false }
+                    if (powerHeld && volHeld && !chordFired &&
+                        kotlin.math.abs(powerDownAt - volDownAt) <= CHORD_WINDOW_MS) {
+                        chordFired = true
+                        onChord(this)
+                    }
+                }
+            } catch (e: Exception) {
+                // restarted by 5-second countdown tick
+            } finally {
+                keyWatcherRunning = false
+                keyWatcherProcess = null
+            }
+        }.start()
     }
 
-    private fun onTriplePress(context: Context) {
+    private fun stopKeyWatcher() {
+        keyWatcherRunning = false
+        try { keyWatcherProcess?.destroy() } catch (e: Exception) { /* ignore */ }
+        keyWatcherProcess = null
+    }
+
+    private fun onChord(context: Context) {
         val prefs = Prefs(context)
         if (prefs.lockActive) {
-            unlockInBackground(
-                LocaleHelper.localized(context).getString(R.string.reason_power),
-                wakeAfter = true
-            )
+            unlockInBackground(LocaleHelper.localized(context).getString(R.string.reason_power), wakeAfter = true)
         } else if (prefs.delayLockAt > 0L) {
-            cancelDelayedLock()
+            handler.post { cancelDelayedLock() }
         }
     }
 
@@ -127,6 +131,7 @@ class TouchLockService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
         }
         registerReceiver(screenReceiver, screenFilter)
+        startKeyWatcher()
         scheduleAutoRelease()
         scheduleDelayedLock()
         startNotificationCountdown()
@@ -135,6 +140,7 @@ class TouchLockService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIF_ID, buildNotification(countdownText()))
+        startKeyWatcher()
         scheduleAutoRelease()
         scheduleDelayedLock()
         startNotificationCountdown()
@@ -143,6 +149,7 @@ class TouchLockService : Service() {
     }
 
     override fun onDestroy() {
+        stopKeyWatcher()
         releaseScreenAwake()
         cancelAutoRelease()
         delayRunnable?.let { handler.removeCallbacks(it) }
@@ -236,7 +243,7 @@ class TouchLockService : Service() {
         }.start()
     }
 
-    /** Triple-press during the grace time cancels the pending delayed lock. */
+    /** Power + Volume Down chord during the grace time cancels the pending delayed lock. */
     private fun cancelDelayedLock() {
         delayRunnable?.let { handler.removeCallbacks(it) }
         delayRunnable = null
@@ -264,7 +271,7 @@ class TouchLockService : Service() {
      * v1.2.2 watchdog: if the lock is active and time remains but the
      * grab process has died, re-grab immediately — pattern screen, home
      * screen, any screen: physical touch stays off. Touch returns only
-     * by timer or triple power press.
+     * by timer or Power + Volume Down chord.
      */
     @Volatile private var watchdogRunning = false
     private fun watchdogCheck() {
@@ -308,7 +315,7 @@ class TouchLockService : Service() {
         }.start()
     }
 
-    /** After a triple-press unlock the screen is off (third press); wake it. */
+    /** After a chord unlock the screen may be off; wake it. */
     private fun wakeScreen() {
         try {
             val pm = getSystemService(POWER_SERVICE) as PowerManager
@@ -372,6 +379,7 @@ class TouchLockService : Service() {
                     // ignore
                 }
                 watchdogCheck()
+                if (!keyWatcherRunning) startKeyWatcher()
                 handler.postDelayed(this, 5000L)
             }
         }
@@ -445,7 +453,7 @@ class TouchLockService : Service() {
         // v1.4.0 user order: no unlock guide in the notification panel,
         // and the notification content stays hidden on the lock screen.
         // The grab itself is untouched by the notification — touch stays
-        // disabled until the timer ends or a real triple-press unlock,
+        // disabled until the timer ends or a real Power + Volume Down chord unlock,
         // and the 5-second watchdog re-engages it if it ever drops.
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
@@ -461,8 +469,7 @@ class TouchLockService : Service() {
     companion object {
         const val CHANNEL_ID = "touchlock_guard"
         const val NOTIF_ID = 2001
-        const val PRESS_GAP_MS = 1300L
-        const val TRIPLE_WINDOW_MS = 3000L
+        const val CHORD_WINDOW_MS = 600L
 
         fun start(context: Context) {
             val intent = Intent(context, TouchLockService::class.java)

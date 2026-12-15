@@ -25,7 +25,7 @@ class GrabReceiver : BroadcastReceiver() {
             }
             ACTION_UNLOCK -> {
                 // v1.2.0 user order: unlock only by timer or power
-                // triple-press. Broadcast unlock is disabled.
+                // Power + Volume Down chord. Broadcast unlock is disabled.
                 return
             }
         }

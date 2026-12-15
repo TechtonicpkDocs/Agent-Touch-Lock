@@ -30,7 +30,7 @@
     <string name="manual_set">مقرر کریں</string>
     <string name="vibrate_label">لاک اور ان لاک پر ارتعاش</string>
     <string name="lock_button">ٹچ لاک شروع کریں</string>
-    <string name="unlock_rule_note">ان لاک صرف دو طریقوں سے ہوتا ہے: وقت ختم ہونے پر، یا پاور بٹن تین بار دبانے سے۔ دو بار دبانے سے اب ان لاک نہیں ہوتا۔ والیوم اور دستی ان لاک بند ہیں۔</string>
+    <string name="unlock_rule_note">ان لاک صرف دو طریقوں سے ہوتا ہے: وقت ختم ہونے پر، یا پاور اور والیوم ڈاؤن اکٹھے دبانے سے۔ پاور بٹن تین بار دبانے سے اب ان لاک نہیں ہوتا، کیونکہ ہر دباؤ سے سکرین بند اور چالو ہو جاتی تھی۔ نوٹ: اینڈرائیڈ اسی جوڑے سے سکرین شاٹ بھی لے سکتا ہے، بعد میں حذف کر دیں۔</string>
     <string name="target_title">لاک اینڈ ہائیڈ کے بعد کون سی ایپ سامنے آئے؟</string>
     <string name="target_auto">خودکار (ویڈیو والی ایپ)</string>
     <string name="target_playit">پلے اِٹ</string>
@@ -54,7 +54,7 @@
     <string name="node_label">ٹچ اسکرین نوڈ: %1$s</string>
     <string name="node_not_detected">ابھی معلوم نہیں ہوا</string>
     <string name="node_detecting">معلوم کیا جا رہا ہے…</string>
-    <string name="log_lock_still_engaged">لاک ابھی بھی لگا ہوا ہے (پی آئی ڈی %1$s)۔ وقت ختم ہونے کا انتظار کریں یا پاور بٹن تین بار دبائیں۔</string>
+    <string name="log_lock_still_engaged">لاک ابھی بھی لگا ہوا ہے (پی آئی ڈی %1$s)۔ وقت ختم ہونے کا انتظار کریں یا پاور اور والیوم ڈاؤن اکٹھے دبائیں۔</string>
     <string name="status_previous_lock_ended">پچھلا لاک ختم ہو چکا تھا (ایپ بند ہو گئی تھی)۔ اب لمس کھلا ہوا ہے۔</string>
     <string name="log_old_lock_cleared">پرانا لاک ختم ہو چکا ہے — حالت صاف کر دی گئی۔</string>
     <string name="log_screen_timeout_restored">اسکرین ٹائم آؤٹ پچھلی قدر پر بحال کر دیا گیا (%1$s ملی سیکنڈ)۔</string>
@@ -65,9 +65,9 @@
     <string name="shizuku_status_no_permission">شزوکو: چل رہا ہے — اجازت دیں</string>
     <string name="shizuku_status_ready">شزوکو: تیار ہے</string>
     <string name="countdown">خودکار ان لاک: %1$s سیکنڈ باقی</string>
-    <string name="camera_off">کیمرہ شارٹ کٹ: بند ہے — پاور بٹن تین بار دبانا محفوظ ہے (کیمرہ نہیں کھلے گا)۔</string>
-    <string name="camera_on">کیمرہ شارٹ کٹ: چالو ہے — پاور بٹن جلدی دبانے سے کیمرہ بھی کھل سکتا ہے۔ تیسرے دباؤ پر لاک پھر بھی کھل جائے گا۔</string>
-    <string name="camera_unknown">کیمرہ شارٹ کٹ: معلوم نہیں ہو سکا — پاور بٹن جلدی دبانے سے کیمرہ کھل سکتا ہے۔</string>
+    <string name="camera_off">ان لاک: پاور اور والیوم ڈاؤن اکٹھے دبائیں۔ اینڈرائیڈ سکرین شاٹ بھی لے سکتا ہے۔</string>
+    <string name="camera_on">ان لاک: پاور اور والیوم ڈاؤن اکٹھے دبائیں۔ اینڈرائیڈ سکرین شاٹ بھی لے سکتا ہے۔</string>
+    <string name="camera_unknown">ان لاک: پاور اور والیوم ڈاؤن اکٹھے دبائیں۔ اینڈرائیڈ سکرین شاٹ بھی لے سکتا ہے۔</string>
     <string name="toast_test_running">ٹیسٹ چل رہا ہے — پہلے اسے ختم ہونے دیں۔</string>
     <string name="log_lock_already_hide">لاک پہلے سے لگا ہوا ہے — پچھلی ایپ معلوم کر کے یہ اسکرین چھپائی جا رہی ہے۔</string>
     <string name="log_locking">لاک کیا جا رہا ہے (%1$s سیکنڈ کا وقت)…</string>
@@ -83,8 +83,8 @@
     <string name="log_previous_not_verified">پچھلی ایپ (%1$s) سامنے ہونے کی تصدیق نہیں ہوئی؛ سامنے ہے: %2$s</string>
     <string name="log_hide_failed">یہ اسکرین نہیں چھپ سکی — لاک پھر بھی لگا ہے اور وقت ختم ہونے پر کھل جائے گا۔</string>
     <string name="toast_hide_failed">لاک لگ گیا ہے لیکن یہ اسکرین نہیں چھپی۔ وقت ختم ہونے پر لمس کھل جائے گا۔</string>
-    <string name="toast_manual_unlock_blocked">ان لاک صرف وقت ختم ہونے پر یا پاور بٹن تین بار دبانے سے ہوتا ہے۔</string>
-    <string name="log_manual_unlock_blocked">دستی ان لاک روک دیا گیا — صرف وقت یا پاور بٹن تین بار دبانا۔</string>
+    <string name="toast_manual_unlock_blocked">ان لاک صرف وقت ختم ہونے پر یا پاور اور والیوم ڈاؤن اکٹھے دبانے سے ہوتا ہے۔</string>
+    <string name="log_manual_unlock_blocked">دستی ان لاک روک دیا گیا — صرف وقت یا پاور اور والیوم ڈاؤن اکٹھے دبانا۔</string>
     <string name="dialog_unlock_failed_title">ان لاک نہیں ہوا</string>
     <string name="toast_test_already">ٹیسٹ پہلے سے چل رہا ہے۔</string>
     <string name="test_starting">ٹیسٹ شروع ہو رہا ہے (۶۰ سیکنڈ)…</string>
@@ -131,7 +131,7 @@
     <string name="status_unlocked_reason">ان لاک ہو گیا (%1$s)۔ لمس معمول پر واپس آ گیا۔</string>
     <string name="status_unlock_failed">ان لاک نہیں ہوا (%1$s): %2$s۔</string>
     <string name="reason_button">بٹن</string>
-    <string name="reason_power">پاور بٹن تین بار دبانا</string>
+    <string name="reason_power">پاور اور والیوم ڈاؤن اکٹھے دبانا</string>
     <string name="reason_timer">وقت ختم ہونا</string>
     <string name="reason_timer_auto">وقت ختم ہونا (خودکار رہائی)</string>
 
@@ -152,14 +152,14 @@
     <string name="delay_5">۵ منٹ</string>
     <string name="delay_10">۱۰ منٹ</string>
     <string name="delay_lock_button">تاخیری لاک شروع کریں</string>
-    <string name="delay_note">مقررہ وقت تک لمس چلتا رہے گا، پھر اوپر مقررہ لاک مدت کے لیے خود بند ہو جائے گا۔ منسوخ کرنے کے لیے پاور بٹن تین بار دبائیں۔</string>
+    <string name="delay_note">مقررہ وقت تک لمس چلتا رہے گا، پھر اوپر مقررہ لاک مدت کے لیے خود بند ہو جائے گا۔ منسوخ کرنے کے لیے پاور اور والیوم ڈاؤن اکٹھے دبائیں۔</string>
     <string name="delay_countdown">تاخیری لاک: لمس %1$s سیکنڈ میں بند ہو جائے گا</string>
-    <string name="status_delay_started">تاخیری لاک مقرر ہو گیا: لمس %1$s منٹ چلے گا، پھر %2$s منٹ کے لیے خود مقفل ہو جائے گا۔ منسوخ کرنے کے لیے پاور بٹن تین بار دبائیں۔</string>
+    <string name="status_delay_started">تاخیری لاک مقرر ہو گیا: لمس %1$s منٹ چلے گا، پھر %2$s منٹ کے لیے خود مقفل ہو جائے گا۔ منسوخ کرنے کے لیے پاور اور والیوم ڈاؤن اکٹھے دبائیں۔</string>
     <string name="status_delay_engaged">مقفل ہے — تاخیری لاک خود لگ گیا؛ جسمانی لمس بند ہے۔</string>
     <string name="status_delay_cancelled">تاخیری لاک منسوخ ہو گیا۔ لمس کھلا رہے گا۔</string>
     <string name="status_delay_retry">تاخیری لاک ابھی نہیں لگ سکا (%1$s)۔ دوبارہ کوشش جاری ہے…</string>
     <string name="status_delay_failed">تاخیری لاک ناکام ہو کر منسوخ ہو گیا: %1$s</string>
-    <string name="toast_delay_already">تاخیری لاک پہلے سے مقرر ہے۔ منسوخ کرنے کے لیے پاور بٹن تین بار دبائیں۔</string>
+    <string name="toast_delay_already">تاخیری لاک پہلے سے مقرر ہے۔ منسوخ کرنے کے لیے پاور اور والیوم ڈاؤن اکٹھے دبائیں۔</string>
     <string name="toast_delay_already_locked">لمس پہلے سے مقفل ہے۔</string>
     <string name="notif_delay_countdown">تاخیری لاک — لمس %1$s منٹ %2$s سیکنڈ میں خود بند ہو جائے گا۔</string>
 </resources>

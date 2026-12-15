@@ -30,7 +30,7 @@
     <string name="manual_set">Set</string>
     <string name="vibrate_label">Vibrate on lock and unlock</string>
     <string name="lock_button">START TOUCH LOCK</string>
-    <string name="unlock_rule_note">Unlock works in only two ways: when the timer ends, or by triple-pressing the power button. Double-press no longer unlocks. Volume and manual unlock are disabled.</string>
+    <string name="unlock_rule_note">Unlock works in only two ways: when the timer ends, or by pressing Power + Volume Down together. Triple-press power no longer unlocks (each press toggled the screen). Note: Android may also take a screenshot with this chord; delete it later if it appears.</string>
     <string name="target_title">Which app should come forward after Lock and Hide?</string>
     <string name="target_auto">Auto (video app)</string>
     <string name="target_playit">Playit</string>
@@ -43,7 +43,7 @@
     <string name="test_button">Test Grab 60s — check first</string>
     <string name="test_taps">Test taps: %1$s</string>
     <string name="test_status_initial">Test: after locking, touch the screen by hand — nothing should happen. The counter will rise on its own from the agent\'s taps.</string>
-    <string name="footer">Agent Touch Lock v1.4.0\npowered by TECHTONICPK (03200989317)</string>
+    <string name="footer">Agent Touch Lock v1.5.0\npowered by TECHTONICPK (03200989317)</string>
     <string name="ok_button">OK</string>
 
     <string name="toast_shizuku_granted">Shizuku permission granted.</string>
@@ -54,7 +54,7 @@
     <string name="node_label">Touchscreen node: %1$s</string>
     <string name="node_not_detected">not detected yet</string>
     <string name="node_detecting">detecting…</string>
-    <string name="log_lock_still_engaged">The lock is still engaged (PID %1$s). Wait for the timer to end or triple-press the power button.</string>
+    <string name="log_lock_still_engaged">The lock is still engaged (PID %1$s). Wait for the timer to end or press Power + Volume Down together.</string>
     <string name="status_previous_lock_ended">The previous lock had already ended (the app was closed). Touch is now unlocked.</string>
     <string name="log_old_lock_cleared">The old lock is gone — state cleared.</string>
     <string name="log_screen_timeout_restored">Screen timeout restored to its previous value (%1$s ms).</string>
@@ -65,9 +65,9 @@
     <string name="shizuku_status_no_permission">Shizuku: running — grant permission</string>
     <string name="shizuku_status_ready">Shizuku: READY</string>
     <string name="countdown">Auto-unlock: %1$s sec remaining</string>
-    <string name="camera_off">Camera shortcut: OFF — triple-pressing power is safe (the camera will not open).</string>
-    <string name="camera_on">Camera shortcut: ON — pressing power quickly may also open the camera. The lock will still release on the third press.</string>
-    <string name="camera_unknown">Camera shortcut: could not be determined — pressing power quickly may open the camera.</string>
+    <string name="camera_off">Unlock: press Power + Volume Down together. Android may also take a screenshot.</string>
+    <string name="camera_on">Unlock: press Power + Volume Down together. Android may also take a screenshot.</string>
+    <string name="camera_unknown">Unlock: press Power + Volume Down together. Android may also take a screenshot.</string>
     <string name="toast_test_running">A test is running — let it finish first.</string>
     <string name="log_lock_already_hide">The lock is already engaged — finding the previous app and hiding this screen.</string>
     <string name="log_locking">Locking (%1$s sec timer)…</string>
@@ -83,8 +83,8 @@
     <string name="log_previous_not_verified">Previous app (%1$s) could not be verified in front; in front is: %2$s</string>
     <string name="log_hide_failed">This screen could not be hidden — the lock is still engaged and will release when the timer ends.</string>
     <string name="toast_hide_failed">The lock is engaged but this screen did not hide. Touch will unlock when the timer ends.</string>
-    <string name="toast_manual_unlock_blocked">Unlock happens only when the timer ends or by triple-pressing the power button.</string>
-    <string name="log_manual_unlock_blocked">Manual unlock blocked — timer or triple power press only.</string>
+    <string name="toast_manual_unlock_blocked">Unlock happens only when the timer ends or by pressing Power + Volume Down together.</string>
+    <string name="log_manual_unlock_blocked">Manual unlock blocked — timer or Power + Volume Down only.</string>
     <string name="dialog_unlock_failed_title">Unlock failed</string>
     <string name="toast_test_already">A test is already running.</string>
     <string name="test_starting">Test is starting (60 sec)…</string>
@@ -131,7 +131,7 @@
     <string name="status_unlocked_reason">Unlocked (%1$s). Touch is back to normal.</string>
     <string name="status_unlock_failed">Unlock failed (%1$s): %2$s.</string>
     <string name="reason_button">button</string>
-    <string name="reason_power">power triple-press</string>
+    <string name="reason_power">Power + Volume Down chord</string>
     <string name="reason_timer">timer</string>
     <string name="reason_timer_auto">timer (auto-release)</string>
 
@@ -152,14 +152,14 @@
     <string name="delay_5">5 min</string>
     <string name="delay_10">10 min</string>
     <string name="delay_lock_button">START DELAYED LOCK</string>
-    <string name="delay_note">Touch keeps working for the chosen time, then disables itself automatically for the lock duration set above. To cancel, triple-press the power button.</string>
+    <string name="delay_note">Touch keeps working for the chosen time, then disables itself automatically for the lock duration set above. To cancel, press Power + Volume Down together.</string>
     <string name="delay_countdown">Delayed lock: touch disables in %1$s sec</string>
-    <string name="status_delay_started">Delayed lock set: touch works for %1$s min, then locks itself for %2$s min. Triple-press power to cancel.</string>
+    <string name="status_delay_started">Delayed lock set: touch works for %1$s min, then locks itself for %2$s min. Press Power + Volume Down together to cancel.</string>
     <string name="status_delay_engaged">LOCKED — the delayed lock engaged by itself; physical touch is off.</string>
     <string name="status_delay_cancelled">Delayed lock cancelled. Touch stays unlocked.</string>
     <string name="status_delay_retry">Delayed lock could not engage yet (%1$s). Retrying…</string>
     <string name="status_delay_failed">Delayed lock failed and was cancelled: %1$s</string>
-    <string name="toast_delay_already">A delayed lock is already set. Triple-press the power button to cancel it.</string>
+    <string name="toast_delay_already">A delayed lock is already set. Press Power + Volume Down together to cancel it.</string>
     <string name="toast_delay_already_locked">Touch is already locked.</string>
     <string name="notif_delay_countdown">Delayed lock — touch disables itself in %1$sm %2$ss.</string>
 </resources>

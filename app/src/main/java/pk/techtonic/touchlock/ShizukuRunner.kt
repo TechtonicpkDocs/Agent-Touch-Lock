@@ -108,6 +108,11 @@ object ShizukuRunner {
         }
     }
 
+    /** Start a long-running shell stream (getevent key watcher). Caller owns the process. */
+    fun startShellStream(script: String): Process? {
+        return try { startRemoteProcess(script) } catch (e: Exception) { null }
+    }
+
     private fun startRemoteProcess(script: String): Process? {
         val binder = Shizuku.getBinder() ?: return null
         val service = IShizukuService.Stub.asInterface(binder)
